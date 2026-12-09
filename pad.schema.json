@@ -1,0 +1,1420 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sprantic.ai/schema/pad/0.1/pad.schema.json",
+  "title": "pad — a process-and-data model",
+  "description": "One model of how a business keeps its facts (objects), acts on them (processes and their steps) and derives one fact from another (processors), with the lineage between objects. The rules this schema cannot express (references across the document, one canonical port, the carrier of each lineage edge …) are listed in README.md and checked by check.py.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "pad",
+    "id",
+    "title",
+    "roles",
+    "objects"
+  ],
+  "properties": {
+    "pad": {
+      "const": "0.1",
+      "description": "Version of this schema the model is written in."
+    },
+    "id": {
+      "$ref": "#/$defs/key"
+    },
+    "title": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "roles": {
+      "type": "object",
+      "description": "Who answers for something. Functions, never names of people.",
+      "propertyNames": {
+        "$ref": "#/$defs/key"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/role"
+      }
+    },
+    "domains": {
+      "type": "object",
+      "description": "Business domains (value streams, bounded contexts). Each owns its objects and its processes; a process does the work of its own domain only.",
+      "propertyNames": {
+        "$ref": "#/$defs/key"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/domain"
+      }
+    },
+    "systems": {
+      "type": "object",
+      "description": "Where data physically lives: programs, file stores, mailboxes, shelves.",
+      "propertyNames": {
+        "$ref": "#/$defs/key"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/system"
+      }
+    },
+    "externals": {
+      "type": "object",
+      "description": "Parties outside the model that send or receive messages (a customer, a bank). What they say lands in a process first.",
+      "propertyNames": {
+        "$ref": "#/$defs/key"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/external"
+      }
+    },
+    "objects": {
+      "type": "object",
+      "description": "The things the business keeps regardless of any process.",
+      "propertyNames": {
+        "$ref": "#/$defs/key"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/object"
+      }
+    },
+    "processes": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/key"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/process"
+      }
+    },
+    "processors": {
+      "type": "object",
+      "description": "Automated derivations that react to events, outside any process.",
+      "propertyNames": {
+        "$ref": "#/$defs/key"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/processor"
+      }
+    },
+    "lineage": {
+      "type": "array",
+      "description": "How objects give rise to or go into each other. Each edge has exactly one carrier.",
+      "items": {
+        "$ref": "#/$defs/edge"
+      }
+    },
+    "openQuestions": {
+      "$ref": "#/$defs/openQuestions"
+    }
+  },
+  "$defs": {
+    "key": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "description": "Lower-case kebab key, unique within its map."
+    },
+    "roleRef": {
+      "$ref": "#/$defs/key",
+      "description": "Key of roles."
+    },
+    "systemRef": {
+      "$ref": "#/$defs/key",
+      "description": "Key of systems."
+    },
+    "objectRef": {
+      "$ref": "#/$defs/key",
+      "description": "Key of objects."
+    },
+    "externalRef": {
+      "$ref": "#/$defs/key",
+      "description": "Key of externals."
+    },
+    "processorRef": {
+      "$ref": "#/$defs/key",
+      "description": "Key of processors."
+    },
+    "openQuestions": {
+      "type": "array",
+      "description": "What nobody has said yet. Asked, not assumed.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "role": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "system": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "steward": {
+          "$ref": "#/$defs/roleRef",
+          "description": "Who operates the system. Not the owner of the data in it."
+        }
+      }
+    },
+    "external": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "messages": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/key"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "direction"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "direction": {
+                "enum": [
+                  "in",
+                  "out"
+                ],
+                "description": "in: the party sends it to us; out: we send it."
+              },
+              "contract": {
+                "$ref": "#/$defs/contract"
+              }
+            }
+          }
+        }
+      }
+    },
+    "contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The agreement on one operation, event or message. The process binds to this, never to what serves it, so the provider can be swapped (system, API, data product, business service, a proxy for a person) without touching the process.",
+      "properties": {
+        "interaction": {
+          "enum": [
+            "sync",
+            "async"
+          ],
+          "default": "sync",
+          "description": "sync: the answer comes with the call. async: the call is accepted and the result arrives later as 'reply' (always so when a person answers through a proxy)."
+        },
+        "request": {
+          "$ref": "#/$defs/schemaRef",
+          "description": "What a query or command takes."
+        },
+        "response": {
+          "$ref": "#/$defs/schemaRef",
+          "description": "What a query or command returns (for async: the acknowledgement)."
+        },
+        "payload": {
+          "$ref": "#/$defs/schemaRef",
+          "description": "What an event or message carries."
+        },
+        "reply": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "event"
+          ],
+          "properties": {
+            "event": {
+              "$ref": "#/$defs/key"
+            }
+          },
+          "description": "async only: the object's own event that carries the result."
+        },
+        "sla": {
+          "type": "string",
+          "description": "Latency and availability in business terms, e.g. 'within one working day'."
+        },
+        "promises": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/promise"
+          }
+        },
+        "version": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "description": "The contract's version; a breaking change is the next version."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "interaction": {
+                "const": "async"
+              }
+            },
+            "required": [
+              "interaction"
+            ]
+          },
+          "then": {
+            "required": [
+              "reply"
+            ]
+          }
+        }
+      ]
+    },
+    "object": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "key",
+        "ports"
+      ],
+      "description": "A thing the business keeps regardless of any process: it outlives every case that uses it. Make a new object only where owner, promises or retention differ; otherwise it is a port of an existing one.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "master",
+            "transactional",
+            "derived"
+          ],
+          "default": "transactional",
+          "description": "master: reference data kept outside the processes that read it (customers, prices, articles); a process mostly queries it. transactional: business data the processes create and change through commands (quotes, orders, invoices). derived: computed from other objects (reports, figures), kept by a processor."
+        },
+        "domain": {
+          "$ref": "#/$defs/key",
+          "description": "Key of domains: the domain that owns the object."
+        },
+        "owner": {
+          "$ref": "#/$defs/roleRef",
+          "description": "The role that answers for the object's promises."
+        },
+        "party": {
+          "$ref": "#/$defs/externalRef",
+          "description": "Instead of owner: the object is kept by a party outside the model."
+        },
+        "key": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "description"
+          ],
+          "description": "The object's key (sprantic ADR-001). Also the correlation key processes and events use.",
+          "properties": {
+            "description": {
+              "type": "string",
+              "description": "What identifies one instance, e.g. 'quote number'."
+            },
+            "pattern": {
+              "type": "string",
+              "description": "A regular expression the key matches."
+            },
+            "assignedBy": {
+              "type": "string",
+              "description": "Who assigns it: a system, the owner, an outside party."
+            },
+            "example": {
+              "type": "string"
+            }
+          }
+        },
+        "status": {
+          "enum": [
+            "stub",
+            "draft",
+            "agreed",
+            "live",
+            "deprecated",
+            "retired"
+          ],
+          "default": "draft",
+          "description": "How far the object's description and contracts are agreed. 'todo' schemas are allowed on stub and draft."
+        },
+        "retention": {
+          "type": "string",
+          "description": "How long it is kept and why (statute, contract)."
+        },
+        "pii": {
+          "type": "object",
+          "additionalProperties": {
+            "enum": [
+              "personal",
+              "business",
+              "business-confidential"
+            ]
+          },
+          "description": "Sensitivity per field: redaction works on fields, not objects."
+        },
+        "egress": {
+          "type": "string",
+          "description": "Who may process the data outside its owner: the policy, not the binding."
+        },
+        "slo": {
+          "type": "string",
+          "description": "Freshness and availability in business terms."
+        },
+        "version": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "contract",
+            "effective"
+          ],
+          "properties": {
+            "contract": {
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "effective": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        },
+        "provider": {
+          "$ref": "#/$defs/provider",
+          "description": "Who serves the object's interface; an operation may name its own."
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle"
+        },
+        "queries": {
+          "type": "object",
+          "description": "Questions the object answers. Never change it.",
+          "propertyNames": {
+            "$ref": "#/$defs/key"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/query"
+          }
+        },
+        "commands": {
+          "type": "object",
+          "description": "Changes the object accepts. The only way it changes.",
+          "propertyNames": {
+            "$ref": "#/$defs/key"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/command"
+          }
+        },
+        "events": {
+          "type": "object",
+          "description": "What the object announces about its own lifecycle. Only its owner publishes them.",
+          "propertyNames": {
+            "$ref": "#/$defs/key"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/event"
+          }
+        },
+        "ports": {
+          "type": "object",
+          "description": "The forms the object is available in. Exactly one is canonical: the fact. Every other one is derived from it.",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/key"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/port"
+          }
+        },
+        "summary": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The fields that leave the owner with a reference (label, short data); never personal or confidential ones."
+        },
+        "references": {
+          "type": "object",
+          "description": "This object's fields that hold another object's key (sprantic ADR-001).",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "ref",
+              "label"
+            ],
+            "properties": {
+              "ref": {
+                "type": "string",
+                "pattern": "^([a-z][a-z0-9-]*/)?[a-z][a-z0-9]*(-[a-z0-9]+)*$|^[a-z][a-z0-9-]*/[A-Z][A-Za-z0-9]*$",
+                "description": "An object of this model, or <catalog>/<Asset> of another catalog."
+              },
+              "label": {
+                "enum": [
+                  "live",
+                  "snapshot"
+                ],
+                "description": "live: always the referenced object's current value; snapshot: kept with the record when written (e.g. the address on an invoice)."
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "openQuestions": {
+          "$ref": "#/$defs/openQuestions"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "owner"
+          ]
+        },
+        {
+          "required": [
+            "party"
+          ]
+        }
+      ]
+    },
+    "lifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "initial",
+        "states"
+      ],
+      "properties": {
+        "initial": {
+          "$ref": "#/$defs/key",
+          "description": "Key of states: where a new instance starts."
+        },
+        "states": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/key"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "final": {
+                "type": "boolean",
+                "default": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "contract": {
+          "$ref": "#/$defs/contract"
+        },
+        "provider": {
+          "$ref": "#/$defs/provider"
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/roleRef"
+          },
+          "uniqueItems": true,
+          "minItems": 1,
+          "description": "Who may ask, if restricted. Missing: anyone in the model."
+        }
+      }
+    },
+    "command": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "from": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          },
+          "uniqueItems": true,
+          "description": "States in which the command is accepted. Missing: any state; empty with 'to' = the command creates the instance."
+        },
+        "to": {
+          "$ref": "#/$defs/key",
+          "description": "State the object is in afterwards. Missing: the state does not change."
+        },
+        "emits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          },
+          "uniqueItems": true,
+          "description": "Keys of the object's own events announced when the command succeeds."
+        },
+        "compensatedBy": {
+          "$ref": "#/$defs/key",
+          "description": "Key of a command of the same object that undoes this one, for sagas."
+        },
+        "contract": {
+          "$ref": "#/$defs/contract"
+        },
+        "provider": {
+          "$ref": "#/$defs/provider"
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/roleRef"
+          },
+          "uniqueItems": true,
+          "minItems": 1,
+          "description": "Who may issue the command (sprantic: commands[].roles). A step using it must be done by one of them."
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/key",
+          "description": "The state reached, if the event marks one."
+        },
+        "contract": {
+          "$ref": "#/$defs/contract",
+          "description": "The event's payload (e.g. a CloudEvents data schema)."
+        },
+        "provider": {
+          "$ref": "#/$defs/provider"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The event's major version; a breaking change is the next."
+        }
+      }
+    },
+    "port": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "description": "One way to get at the object: the sprantic catalog's output port, plus the non-digital kinds a business also has. At most one of system and place.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "api",
+            "events",
+            "file",
+            "document",
+            "record",
+            "paper",
+            "physical"
+          ],
+          "description": "api: request/response; events: a topic of the object's events; file: data file or export; document: a rendering for people (PDF); record: an entry in a program used through its screens; paper: printout, form, book; physical: goods, labels."
+        },
+        "ref": {
+          "type": "string",
+          "description": "Where the port is: endpoint, topic, path, document name."
+        },
+        "canonical": {
+          "type": "boolean",
+          "default": false,
+          "description": "This port is the fact. Exactly one per object."
+        },
+        "derivedFrom": {
+          "$ref": "#/$defs/key",
+          "description": "Key of the canonical port of the same object. Required on every derived port."
+        },
+        "keptBy": {
+          "$ref": "#/$defs/carrier",
+          "description": "What keeps a derived port in step with its source: a step (by hand) or a processor."
+        },
+        "system": {
+          "$ref": "#/$defs/systemRef"
+        },
+        "place": {
+          "type": "string",
+          "description": "A place outside any system: a shelf, a binder, a cabinet."
+        },
+        "schema": {
+          "$ref": "#/$defs/schemaRef"
+        },
+        "version": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "status": {
+          "enum": [
+            "declared",
+            "proposed",
+            "deferred"
+          ],
+          "default": "declared"
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "not": {
+        "required": [
+          "system",
+          "place"
+        ]
+      }
+    },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object",
+        "mode"
+      ],
+      "properties": {
+        "object": {
+          "$ref": "#/$defs/objectRef"
+        },
+        "mode": {
+          "enum": [
+            "live",
+            "snapshot"
+          ],
+          "description": "live: always the referenced object's current value; snapshot: its value frozen when the reference was made (e.g. the address on an invoice)."
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "process": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "owner",
+        "caseKey",
+        "steps"
+      ],
+      "description": "An ordered set of acts for one case. The process decides what happens next; it holds no master data.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "owner": {
+          "$ref": "#/$defs/roleRef"
+        },
+        "domain": {
+          "$ref": "#/$defs/key",
+          "description": "Key of domains. A process belongs to the domain of its case object and does only that domain's work; other domains are reached through their objects' commands and events (no 'BPM monolith')."
+        },
+        "caseKey": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "object"
+          ],
+          "description": "What one case is about. Its identifier is the correlation key: the process instance, the events awaited and the processors' state all use it.",
+          "properties": {
+            "object": {
+              "$ref": "#/$defs/objectRef"
+            },
+            "description": {
+              "type": "string"
+            }
+          }
+        },
+        "trigger": {
+          "$ref": "#/$defs/await",
+          "description": "What starts a case."
+        },
+        "model": {
+          "type": "string",
+          "description": "Path or URI of the process diagram (e.g. BPMN). Control flow lives there, not here."
+        },
+        "memory": {
+          "type": "object",
+          "description": "What only the process needs: where the case stands, what someone said, what was sent. May cache a fact; must never be its only home.",
+          "propertyNames": {
+            "$ref": "#/$defs/key"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/memoryItem"
+          }
+        },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "description": "The acts, in their usual order. Branches and loops belong in the process model."
+        },
+        "openQuestions": {
+          "$ref": "#/$defs/openQuestions"
+        }
+      }
+    },
+    "memoryItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "caches": {
+          "$ref": "#/$defs/queryUse",
+          "description": "If the item is a cached fact: the query of the object that is its home."
+        },
+        "schema": {
+          "$ref": "#/$defs/schemaRef",
+          "description": "The shape of the value."
+        }
+      }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "role"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/key"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "role": {
+          "$ref": "#/$defs/roleRef",
+          "description": "Who does or answers for the step, also when a service runs it."
+        },
+        "automated": {
+          "type": "boolean",
+          "default": false,
+          "description": "A service does the step for the role."
+        },
+        "consistency": {
+          "enum": [
+            "atomic",
+            "compensated",
+            "retried"
+          ],
+          "description": "How a step that commands several objects behaves when one command is refused. atomic: all or nothing (one owner, one transaction); compensated: the commands done so far are undone by their compensatedBy (a saga inside the step); retried: each command is idempotent and retried until it succeeds."
+        },
+        "awaits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/await"
+          },
+          "description": "What the step waits for before it can act."
+        },
+        "uses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/use"
+          },
+          "description": "The operations of objects the step uses: the only way a step touches data."
+        },
+        "sends": {
+          "type": "array",
+          "description": "Messages the step sends to a party outside the model (the quote to the customer, a reminder).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "message",
+              "to"
+            ],
+            "properties": {
+              "message": {
+                "$ref": "#/$defs/key",
+                "description": "Key of the external's messages."
+              },
+              "to": {
+                "$ref": "#/$defs/externalRef"
+              },
+              "from": {
+                "$ref": "#/$defs/mapping",
+                "description": "Memory the message carries."
+              }
+            }
+          }
+        },
+        "memory": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "reads": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/key"
+              },
+              "uniqueItems": true
+            },
+            "writes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/key"
+              },
+              "uniqueItems": true
+            }
+          },
+          "description": "Memory the step reads or writes itself, beyond what its uses and awaits move (e.g. a decision a person records)."
+        },
+        "openQuestions": {
+          "$ref": "#/$defs/openQuestions"
+        }
+      }
+    },
+    "queryUse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object",
+        "query"
+      ],
+      "properties": {
+        "object": {
+          "$ref": "#/$defs/objectRef"
+        },
+        "query": {
+          "$ref": "#/$defs/key"
+        }
+      }
+    },
+    "commandUse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object",
+        "command"
+      ],
+      "properties": {
+        "object": {
+          "$ref": "#/$defs/objectRef"
+        },
+        "command": {
+          "$ref": "#/$defs/key"
+        }
+      }
+    },
+    "use": {
+      "description": "One operation of one object used by a step. A step may use several.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/stepQueryUse"
+        },
+        {
+          "$ref": "#/$defs/stepCommandUse"
+        }
+      ]
+    },
+    "eventRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object",
+        "event"
+      ],
+      "properties": {
+        "object": {
+          "$ref": "#/$defs/objectRef"
+        },
+        "event": {
+          "$ref": "#/$defs/key"
+        }
+      }
+    },
+    "await": {
+      "description": "An object's event, a message from outside or a schedule. 'into': what of it the process keeps in memory.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "object",
+            "event"
+          ],
+          "properties": {
+            "object": {
+              "$ref": "#/$defs/objectRef"
+            },
+            "event": {
+              "$ref": "#/$defs/key"
+            },
+            "into": {
+              "$ref": "#/$defs/mapping",
+              "description": "Fields of the event's payload kept in memory."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "message",
+            "from"
+          ],
+          "properties": {
+            "message": {
+              "$ref": "#/$defs/key",
+              "description": "Key of the external's messages."
+            },
+            "from": {
+              "$ref": "#/$defs/externalRef"
+            },
+            "into": {
+              "$ref": "#/$defs/mapping",
+              "description": "Fields of the message's payload kept in memory."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schedule"
+          ],
+          "properties": {
+            "schedule": {
+              "type": "string",
+              "description": "e.g. 'monthly, first working day'"
+            }
+          }
+        }
+      ]
+    },
+    "processor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "description": "Reacts to events with no case behind it. Same input, same output; idempotent by event id; decides nothing. Owned by the owner of what it writes to. Out of scope: a known dependency outside our reach.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "in",
+            "out"
+          ],
+          "default": "in",
+          "description": "out: we know the dependency exists but it is not within our reach — run by someone else, details may be unknown. Exempt from the processor rules; shown as such in the views."
+        },
+        "owner": {
+          "$ref": "#/$defs/roleRef"
+        },
+        "party": {
+          "$ref": "#/$defs/externalRef",
+          "description": "Instead of owner: the party outside the model that runs it."
+        },
+        "status": {
+          "enum": [
+            "planned",
+            "live"
+          ],
+          "default": "planned"
+        },
+        "consumes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/eventRef"
+          }
+        },
+        "reads": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/queryUse"
+          },
+          "description": "Queries it needs besides the event."
+        },
+        "acts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/commandUse"
+          },
+          "description": "Commands it sends to objects its owner owns."
+        },
+        "keeps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "object",
+              "port"
+            ],
+            "properties": {
+              "object": {
+                "$ref": "#/$defs/objectRef"
+              },
+              "port": {
+                "$ref": "#/$defs/key"
+              }
+            }
+          },
+          "description": "Derived ports it keeps in step with their canonical port."
+        }
+      },
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [
+                "owner"
+              ]
+            },
+            {
+              "required": [
+                "party"
+              ]
+            }
+          ]
+        },
+        {
+          "if": {
+            "not": {
+              "properties": {
+                "scope": {
+                  "const": "out"
+                }
+              },
+              "required": [
+                "scope"
+              ]
+            }
+          },
+          "then": {
+            "required": [
+              "owner",
+              "consumes"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "acts"
+                ]
+              },
+              {
+                "required": [
+                  "keeps"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "carrier": {
+      "description": "What carries a change: a step of a process, or a processor.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "process",
+            "step"
+          ],
+          "properties": {
+            "process": {
+              "$ref": "#/$defs/key"
+            },
+            "step": {
+              "$ref": "#/$defs/key"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "processor"
+          ],
+          "properties": {
+            "processor": {
+              "$ref": "#/$defs/processorRef"
+            }
+          }
+        }
+      ]
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to",
+        "carries",
+        "kind",
+        "by"
+      ],
+      "description": "Objects 'from' give rise to or go into object 'to'.",
+      "properties": {
+        "from": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/objectRef"
+          },
+          "uniqueItems": true
+        },
+        "to": {
+          "$ref": "#/$defs/objectRef"
+        },
+        "carries": {
+          "type": "string",
+          "description": "What travels over the edge, in a few words."
+        },
+        "kind": {
+          "enum": [
+            "decision",
+            "derivation"
+          ],
+          "description": "decision: someone judges, prices, approves or signs; carried by a step. derivation: the result follows from the input; carried by a processor, or by a step while it is done by hand (a candidate for automation)."
+        },
+        "by": {
+          "$ref": "#/$defs/carrier"
+        }
+      }
+    },
+    "stepQueryUse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object",
+        "query"
+      ],
+      "description": "Reads from outside the process: asks an object's query; what of the answer is kept goes into memory.",
+      "properties": {
+        "object": {
+          "$ref": "#/$defs/objectRef"
+        },
+        "query": {
+          "$ref": "#/$defs/key"
+        },
+        "from": {
+          "$ref": "#/$defs/mapping",
+          "description": "Memory handed to the request."
+        },
+        "into": {
+          "$ref": "#/$defs/mapping",
+          "description": "Fields of the response given back into memory (async: of the reply event)."
+        }
+      }
+    },
+    "stepCommandUse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object",
+        "command"
+      ],
+      "description": "Writes: sends a command to the object's owner (a business data service); its response may go into memory.",
+      "properties": {
+        "object": {
+          "$ref": "#/$defs/objectRef"
+        },
+        "command": {
+          "$ref": "#/$defs/key"
+        },
+        "from": {
+          "$ref": "#/$defs/mapping",
+          "description": "Memory handed to the request."
+        },
+        "into": {
+          "$ref": "#/$defs/mapping",
+          "description": "Fields of the response given back into memory (async: of the reply event)."
+        }
+      }
+    },
+    "schemaRef": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uri-reference",
+          "pattern": "^[^#]+\\.(json|yaml|yml)(#/.*)?$|^https?://"
+        },
+        {
+          "const": "todo"
+        }
+      ],
+      "description": "A JSON Schema (or a schema in an OpenAPI / ODCS document): a path relative to the model's folder or a URL, optionally with '#/pointer'. 'todo' while the contract is not written yet (allowed on stub and draft objects)."
+    },
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "description": "Who serves an object's interface. The contract stays the same whichever it is.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "system",
+            "api",
+            "business-service",
+            "data-product",
+            "human-proxy"
+          ],
+          "description": "system: a program accessed directly; api: an API in front of it; business-service: a service that owns the logic around the object; data-product: a managed data product, often from another domain; human-proxy: a service that passes the data to and from people (form, mail, task) and answers asynchronously."
+        },
+        "scope": {
+          "enum": [
+            "internal",
+            "external"
+          ],
+          "default": "internal",
+          "description": "external: outside the scope of this model; we rely on the contract only."
+        },
+        "system": {
+          "$ref": "#/$defs/systemRef"
+        },
+        "ref": {
+          "type": "string",
+          "description": "Where it is: URL, service name, product id."
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "mapping": {
+      "description": "The consumer's half of the contract (the sprantic catalog's expects.fields), between process memory and the contract's fields. A list binds each memory key to the field of the same name or its camelCase; an object maps memory key → field path. pad.py check resolves the fields against the schema.",
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          },
+          "uniqueItems": true
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/key"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(\\.|[A-Za-z_][A-Za-z0-9_]*(\\[\\])?(\\.[A-Za-z_][A-Za-z0-9_]*(\\[\\])?)*)$",
+            "description": "A field path in the contract's schema, as in the sprantic catalog's expects.fields ('customer.number', 'lines[].amount'); '.' = the whole value."
+          }
+        }
+      ]
+    },
+    "promise": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "verifier"
+      ],
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "verifier": {
+          "type": "string",
+          "description": "What checks it: a command, a test, a function, or 'todo'. A promise nobody checks is a comment."
+        }
+      }
+    },
+    "domain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "roles"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "roles": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/roleRef"
+          },
+          "description": "The roles that work in the domain. A role may work in several."
+        }
+      }
+    }
+  }
+}

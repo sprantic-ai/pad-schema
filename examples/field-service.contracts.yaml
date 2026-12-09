@@ -1,0 +1,186 @@
+# The contracts of examples/field-service.yaml: JSON Schema (draft 2020-12), one $def per request,
+# response, event payload or message. The process binds to these, never to what serves them.
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://sprantic.ai/pad/examples/field-service/contracts
+$defs:
+  # ── references (the key, as it leaves the owner)
+  customer-ref:
+    type: object
+    required: [customerNumber]
+    properties: { customerNumber: { type: string, pattern: "^C-[0-9]{6}$" } }
+  request-ref:
+    type: object
+    required: [requestNumber]
+    properties: { requestNumber: { type: string } }
+  quote-ref:
+    type: object
+    required: [quoteNumber]
+    properties: { quoteNumber: { type: string } }
+  work-order-ref:
+    type: object
+    required: [workOrderNumber]
+    properties: { workOrderNumber: { type: string } }
+  invoice-ref:
+    type: object
+    required: [invoiceNumber]
+    properties: { invoiceNumber: { type: string } }
+  month:
+    type: object
+    required: [month]
+    properties: { month: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" } }
+
+  # ── shared parts
+  contact:
+    type: object
+    required: [name]
+    properties:
+      name: { type: string }
+      email: { type: string, format: email }
+      phone: { type: string }
+      address: { $ref: "#/$defs/address" }
+  address:
+    type: object
+    properties: { street: { type: string }, postcode: { type: string }, city: { type: string } }
+  money:
+    type: object
+    required: [amount, currency]
+    properties: { amount: { type: number }, currency: { type: string, pattern: "^[A-Z]{3}$" } }
+  line:
+    type: object
+    required: [article, quantity, price]
+    properties: { article: { type: string }, quantity: { type: number }, price: { $ref: "#/$defs/money" } }
+
+  # ── customer
+  customer-find:
+    type: object
+    required: [contact]
+    properties: { contact: { $ref: "#/$defs/contact" } }
+  customer-register:
+    type: object
+    required: [contact]
+    properties: { contact: { $ref: "#/$defs/contact" } }
+  customer:
+    type: object
+    required: [customerNumber, contact]
+    properties:
+      customerNumber: { type: string }
+      contact: { $ref: "#/$defs/contact" }
+      billingAddress: { $ref: "#/$defs/address" }
+
+  # ── price list
+  price-request:
+    type: object
+    required: [articles, validOn]
+    properties: { articles: { type: array, items: { type: string } }, validOn: { type: string, format: date } }
+  prices:
+    type: object
+    required: [prices]
+    properties:
+      prices:
+        type: array
+        items: { type: object, required: [article, price], properties: { article: { type: string }, price: { $ref: "#/$defs/money" } } }
+
+  # ── service request
+  request-register:
+    type: object
+    required: [customerNumber, description]
+    properties: { customerNumber: { type: string }, description: { type: string }, site: { $ref: "#/$defs/address" } }
+  service-request:
+    type: object
+    required: [requestNumber, customerNumber, description]
+    properties:
+      requestNumber: { type: string }
+      customerNumber: { type: string }
+      description: { type: string }
+      site: { $ref: "#/$defs/address" }
+
+  # ── quote
+  quote-create:
+    type: object
+    required: [requestNumber, customerNumber, lines]
+    properties: { requestNumber: { type: string }, customerNumber: { type: string }, lines: { type: array, items: { $ref: "#/$defs/line" } } }
+  quote:
+    type: object
+    required: [quoteNumber, requestNumber, customerNumber, lines, total]
+    properties:
+      quoteNumber: { type: string }
+      requestNumber: { type: string }
+      customerNumber: { type: string }
+      lines: { type: array, items: { $ref: "#/$defs/line" } }
+      total: { $ref: "#/$defs/money" }
+  quote-decision:
+    type: object
+    required: [quoteNumber, reply]
+    properties: { quoteNumber: { type: string }, reply: { $ref: "#/$defs/quote-reply" } }
+
+  # ── work order and service report
+  work-order-plan:
+    type: object
+    required: [quoteNumber]
+    properties: { quoteNumber: { type: string }, technician: { type: string }, plannedOn: { type: string, format: date } }
+  work-order:
+    type: object
+    required: [workOrderNumber, quoteNumber]
+    properties: { workOrderNumber: { type: string }, quoteNumber: { type: string }, plannedOn: { type: string, format: date } }
+  service-report:
+    type: object
+    required: [workOrderNumber, hours, parts]
+    properties:
+      workOrderNumber: { type: string }
+      hours: { type: number }
+      parts: { type: array, items: { $ref: "#/$defs/line" } }
+      signedBy: { type: string }
+
+  # ── invoice and payment
+  invoice-issue:
+    type: object
+    required: [customerNumber, quoteNumber, workOrderNumber, requestNumber]
+    properties: { customerNumber: { type: string }, quoteNumber: { type: string }, workOrderNumber: { type: string }, requestNumber: { type: string } }
+  invoice:
+    type: object
+    required: [invoiceNumber, customerNumber, requestNumber, total, issuedOn]
+    properties:
+      invoiceNumber: { type: string }
+      customerNumber: { type: string }
+      requestNumber: { type: string, description: "The service case the invoice belongs to." }
+      lines: { type: array, items: { $ref: "#/$defs/line" } }
+      total: { $ref: "#/$defs/money" }
+      issuedOn: { type: string, format: date }
+  open-item:
+    type: object
+    required: [invoiceNumber, open]
+    properties: { invoiceNumber: { type: string }, open: { type: boolean }, dueSince: { type: string, format: date } }
+  invoice-settle:
+    type: object
+    required: [invoiceNumber, payment]
+    properties: { invoiceNumber: { type: string }, payment: { $ref: "#/$defs/payment-advice" } }
+  revenue:
+    type: object
+    required: [month, revenue, open]
+    properties: { month: { type: string }, revenue: { $ref: "#/$defs/money" }, open: { $ref: "#/$defs/money" } }
+
+  # ── messages to and from outside
+  repair-request:
+    type: object
+    required: [contact, description]
+    properties: { contact: { $ref: "#/$defs/contact" }, description: { type: string }, site: { $ref: "#/$defs/address" } }
+  quote-reply:
+    type: object
+    required: [answer, receivedOn]
+    properties: { answer: { enum: [accepted, declined] }, comment: { type: string }, receivedOn: { type: string, format: date } }
+  quote-document:
+    type: object
+    required: [quoteNumber, pdf]
+    properties: { quoteNumber: { type: string }, pdf: { type: string, format: uri } }
+  invoice-document:
+    type: object
+    required: [invoiceNumber, pdf]
+    properties: { invoiceNumber: { type: string }, pdf: { type: string, format: uri } }
+  payment-reminder:
+    type: object
+    required: [invoiceNumber, level]
+    properties: { invoiceNumber: { type: string }, level: { type: integer, minimum: 1 } }
+  payment-advice:
+    type: object
+    required: [reference, amount, valueDate]
+    properties: { reference: { type: string }, amount: { $ref: "#/$defs/money" }, valueDate: { type: string, format: date } }

@@ -1,0 +1,430 @@
+# yaml-language-server: $schema=../pad.schema.json
+#
+# A worked example of the pattern on neutral ground: a small field-service business that repairs
+# equipment at the customer's site, from the request to the cash. Invented, but every element kind
+# and every rule of README.md appears at least once. Contracts: field-service.contracts.yaml.
+
+pad: "0.1"
+id: field-service
+title: Field service — request to cash
+description: A customer asks for a repair; it is quoted, planned, done, reported, invoiced and paid.
+
+roles:
+  sales:          { name: Sales, description: Answers for customers and quotes. }
+  service-lead:   { name: Service lead, description: Plans the work and approves what was done. }
+  technician:     { name: Technician, description: Does the work on site and reports it. }
+  accounting:     { name: Accounting, description: "Answers for invoices, payments and the figures." }
+
+domains:
+  service: { name: Service, description: "From a customer's request to the work done and approved.", roles: [sales, service-lead, technician] }
+  finance: { name: Finance, description: "Invoices, payments and the figures.", roles: [accounting] }
+
+systems:
+  crm:        { name: CRM, steward: sales }
+  planner:    { name: Field-service planner, steward: service-lead }
+  erp:        { name: ERP / accounting, steward: accounting }
+  files:      { name: Document store, steward: accounting }
+  mobile:     { name: Technician app, steward: service-lead }
+
+externals:
+  customer:
+    name: Customer
+    messages:
+      repair-request:   { name: Repair request, direction: in, contract: { payload: "field-service.contracts.yaml#/$defs/repair-request" } }
+      reply-to-quote:   { name: Reply to quote, direction: in, contract: { payload: "field-service.contracts.yaml#/$defs/quote-reply" } }
+      quote:            { name: Quote, direction: out, contract: { payload: "field-service.contracts.yaml#/$defs/quote-document" } }
+      invoice:          { name: Invoice, direction: out, contract: { payload: "field-service.contracts.yaml#/$defs/invoice-document" } }
+      payment-reminder: { name: Payment reminder, direction: out, contract: { payload: "field-service.contracts.yaml#/$defs/payment-reminder" } }
+  bank:
+    name: Bank
+    messages:
+      payment: { name: Payment, direction: in, contract: { payload: "field-service.contracts.yaml#/$defs/payment-advice" } }
+  supplier:
+    name: Parts supplier
+
+objects:
+  customer:
+    name: Customer
+    status: live
+    domain: service
+    kind: master
+    owner: sales
+    key: { description: customer number }
+    retention: 10 years after the last invoice (tax)
+    pii: { name: personal, contact: personal, address: personal }
+    provider: { kind: business-service, system: crm, ref: customer-service }
+    queries:
+      find: { description: "Look a customer up by contact details.",
+              contract: { request: "field-service.contracts.yaml#/$defs/customer-find", response: "field-service.contracts.yaml#/$defs/customer" } }
+      get:  { contract: { request: "field-service.contracts.yaml#/$defs/customer-ref", response: "field-service.contracts.yaml#/$defs/customer" } }
+    commands:
+      register: { roles: [sales], description: "A new customer, from a request.", emits: [registered],
+                  contract: { request: "field-service.contracts.yaml#/$defs/customer-register", response: "field-service.contracts.yaml#/$defs/customer-ref" } }
+    events:
+      registered: { contract: { payload: "field-service.contracts.yaml#/$defs/customer-ref" } }
+    ports:
+      record: { canonical: true, system: crm, kind: record }
+      erp:    { system: erp, kind: record, derivedFrom: record, keptBy: { process: request-to-cash, step: register-request }, description: "Debtor account, typed in from the CRM when a customer is registered." }
+
+  supplier-catalog:
+    name: Supplier catalogue
+    status: stub
+    kind: master
+    party: supplier
+    key: { description: supplier article number }
+    provider: { kind: data-product, scope: external, ref: "the supplier's catalogue feed" }
+    ports:
+      feed: { canonical: true, kind: file, description: The supplier's published catalogue. }
+    openQuestions:
+      - How often does the supplier publish, and who is told when prices change?
+
+  price-list:
+    name: Price list
+    status: live
+    domain: service
+    kind: master
+    description: Labour rates and part prices, maintained outside the process.
+    owner: sales
+    key: { description: article number }
+    provider: { kind: api, system: erp, ref: erp-prices-api }
+    queries:
+      prices: { description: "Prices for a set of articles, valid on a date.",
+                contract: { request: "field-service.contracts.yaml#/$defs/price-request", response: "field-service.contracts.yaml#/$defs/prices" } }
+    ports:
+      record: { canonical: true, system: erp, kind: record }
+
+  service-request:
+    name: Service request
+    status: agreed
+    domain: service
+    owner: sales
+    key: { description: request number }
+    provider: { kind: business-service, system: crm, ref: request-service }
+    lifecycle:
+      initial: received
+      states:
+        received: { name: Received }
+        closed:   { name: Closed, final: true }
+    queries:
+      get: { contract: { request: "field-service.contracts.yaml#/$defs/request-ref", response: "field-service.contracts.yaml#/$defs/service-request" } }
+    commands:
+      register: { roles: [sales, service-lead], from: [], to: received, emits: [received],
+                  contract: { request: "field-service.contracts.yaml#/$defs/request-register", response: "field-service.contracts.yaml#/$defs/request-ref" } }
+      close:    { roles: [sales, service-lead], to: closed, contract: { request: "field-service.contracts.yaml#/$defs/request-ref" } }
+    events:
+      received: { state: received, contract: { payload: "field-service.contracts.yaml#/$defs/request-ref" } }
+    ports:
+      record: { canonical: true, system: crm, kind: record }
+    references:
+      customerNumber: { ref: customer, label: live }
+
+  quote:
+    name: Quote
+    status: agreed
+    domain: service
+    owner: sales
+    key: { description: quote number }
+    retention: 6 years (commercial letters)
+    provider: { kind: business-service, system: crm, ref: quote-service }
+    lifecycle:
+      initial: draft
+      states:
+        draft:    { name: Draft }
+        sent:     { name: Sent }
+        accepted: { name: Accepted }
+        declined: { name: Declined, final: true }
+    queries:
+      get: { contract: { request: "field-service.contracts.yaml#/$defs/quote-ref", response: "field-service.contracts.yaml#/$defs/quote" } }
+    commands:
+      create:  { roles: [sales], from: [], to: draft, contract: { request: "field-service.contracts.yaml#/$defs/quote-create", response: "field-service.contracts.yaml#/$defs/quote-ref" } }
+      send:    { roles: [sales], from: [draft], to: sent, emits: [sent], contract: { request: "field-service.contracts.yaml#/$defs/quote-ref", response: "field-service.contracts.yaml#/$defs/quote-document" } }
+      accept:  { roles: [sales], from: [sent], to: accepted, emits: [accepted], description: Records the customer's acceptance.,
+                 contract: { request: "field-service.contracts.yaml#/$defs/quote-decision" } }
+      decline: { roles: [sales], from: [sent], to: declined, contract: { request: "field-service.contracts.yaml#/$defs/quote-decision" } }
+    events:
+      sent:     { state: sent, contract: { payload: "field-service.contracts.yaml#/$defs/quote-ref" } }
+      accepted: { state: accepted, contract: { payload: "field-service.contracts.yaml#/$defs/quote-ref" } }
+    ports:
+      record: { canonical: true, system: crm, kind: record }
+      pdf:    { system: files, kind: document, derivedFrom: record, keptBy: { process: request-to-cash, step: prepare-quote }, description: "Exported and filed by hand." }
+    references:
+      requestNumber: { ref: service-request, label: live }
+      customerNumber: { ref: customer, label: snapshot, description: Address as quoted. }
+
+  work-order:
+    name: Work order
+    status: agreed
+    domain: service
+    owner: service-lead
+    key: { description: work-order number }
+    provider: { kind: system, system: planner }
+    lifecycle:
+      initial: planned
+      states:
+        planned: { name: Planned }
+        done:    { name: Done }
+        closed:  { name: Closed, final: true }
+    queries:
+      get: { contract: { request: "field-service.contracts.yaml#/$defs/work-order-ref", response: "field-service.contracts.yaml#/$defs/work-order" } }
+    commands:
+      plan:     { roles: [service-lead, technician], from: [], to: planned, emits: [planned], contract: { request: "field-service.contracts.yaml#/$defs/work-order-plan", response: "field-service.contracts.yaml#/$defs/work-order-ref" } }
+      complete: { roles: [service-lead, technician], from: [planned], to: done, contract: { request: "field-service.contracts.yaml#/$defs/work-order-ref" } }
+      close:    { roles: [service-lead, technician], from: [done], to: closed, contract: { request: "field-service.contracts.yaml#/$defs/work-order-ref" } }
+    events:
+      planned: { state: planned, contract: { payload: "field-service.contracts.yaml#/$defs/work-order-ref" } }
+    ports:
+      record: { canonical: true, system: planner, kind: record }
+    references:
+      quoteNumber: { ref: quote, label: live }
+
+  service-report:
+    name: Service report
+    status: draft
+    domain: service
+    owner: service-lead
+    key: { description: work-order number }
+    provider: { kind: human-proxy, system: mobile, description: "The technician app asks the technician and returns what was entered." }
+    lifecycle:
+      initial: submitted
+      states:
+        submitted: { name: Submitted }
+        approved:  { name: Approved, final: true }
+    queries:
+      get: { provider: { kind: system, system: planner },
+             contract: { request: "field-service.contracts.yaml#/$defs/work-order-ref", response: "field-service.contracts.yaml#/$defs/service-report" } }
+    commands:
+      submit:  { roles: [technician], from: [], to: submitted, emits: [submitted],
+                 contract: { interaction: async, request: "field-service.contracts.yaml#/$defs/work-order-ref", reply: { event: submitted }, sla: "the same day the work is done" } }
+      approve: { roles: [service-lead], from: [submitted], to: approved, emits: [approved], provider: { kind: system, system: planner },
+                 contract: { request: "field-service.contracts.yaml#/$defs/work-order-ref" } }
+    events:
+      submitted: { state: submitted, contract: { payload: "field-service.contracts.yaml#/$defs/service-report" } }
+      approved:  { state: approved, contract: { payload: "field-service.contracts.yaml#/$defs/work-order-ref" } }
+    ports:
+      form:  { canonical: true, system: planner, kind: record }
+      paper: { kind: paper, derivedFrom: form, keptBy: { process: request-to-cash, step: do-work }, description: Signed by the customer on site. }
+    references:
+      workOrderNumber: { ref: work-order, label: live }
+    openQuestions:
+      - Where is the signed paper copy kept?
+
+  invoice:
+    name: Invoice
+    status: live
+    domain: finance
+    owner: accounting
+    key: { description: invoice number }
+    retention: 10 years (tax)
+    egress: "Customer and tax advisor only."
+    summary: [invoiceNumber, total, issuedOn]
+    provider: { kind: api, system: erp, ref: erp-invoice-api }
+    lifecycle:
+      initial: issued
+      states:
+        issued:  { name: Issued }
+        paid:    { name: Paid, final: true }
+    queries:
+      get:  { contract: { request: "field-service.contracts.yaml#/$defs/invoice-ref", response: "field-service.contracts.yaml#/$defs/invoice" } }
+      open: { description: "Whether an invoice is still unpaid, and since when.",
+              contract: { request: "field-service.contracts.yaml#/$defs/invoice-ref", response: "field-service.contracts.yaml#/$defs/open-item" } }
+    commands:
+      issue:     { roles: [accounting], from: [], to: issued, emits: [issued], 
+                   contract: { request: "field-service.contracts.yaml#/$defs/invoice-issue", response: "field-service.contracts.yaml#/$defs/invoice-ref",
+                               promises: [{ text: "Exactly one invoice per approved service report.", verifier: todo }] } }
+      mark-paid: { roles: [accounting], from: [issued], to: paid, emits: [paid], contract: { request: "field-service.contracts.yaml#/$defs/invoice-settle" } }
+    events:
+      issued: { state: issued, contract: { payload: "field-service.contracts.yaml#/$defs/invoice" } }
+      paid:   { state: paid, contract: { payload: "field-service.contracts.yaml#/$defs/invoice" } }
+    ports:
+      record: { canonical: true, system: erp, kind: api, ref: "erp-invoice-api /invoices/{invoiceNumber}", schema: "field-service.contracts.yaml#/$defs/invoice" }
+      events: { kind: events, ref: invoice.v1, system: erp, derivedFrom: record, description: "Topic of the invoice's events, published by the ERP." }
+      pdf:    { system: files, kind: document, derivedFrom: record, keptBy: { processor: render-invoices } }
+    references:
+      customerNumber: { ref: customer, label: snapshot, description: Address at the time of the invoice (legal). }
+      quoteNumber: { ref: quote, label: live }
+
+  payment:
+    name: Payment
+    status: agreed
+    domain: finance
+    owner: accounting
+    key: { description: bank transaction id }
+    provider: { kind: api, system: erp, ref: erp-payments-api }
+    commands:
+      record:  { roles: [accounting], compensatedBy: release, contract: { request: "field-service.contracts.yaml#/$defs/payment-advice" } }
+      release: { roles: [accounting], description: "Back to unmatched, when the invoice cannot be marked paid.",
+                 contract: { request: "field-service.contracts.yaml#/$defs/payment-advice" } }
+    ports:
+      record: { canonical: true, system: erp, kind: record }
+    references:
+      invoiceNumber: { ref: invoice, label: live, description: Set when the payment is matched. }
+
+  revenue-report:
+    name: Revenue report
+    status: draft
+    domain: finance
+    kind: derived
+    description: Revenue and open items per month, with its own owner and promises.
+    owner: accounting
+    key: { description: month }
+    provider: { kind: data-product, system: erp, ref: revenue-by-month }
+    queries:
+      get: { contract: { request: "field-service.contracts.yaml#/$defs/month", response: "field-service.contracts.yaml#/$defs/revenue" } }
+    commands:
+      apply: { roles: [accounting], description: Fold one invoice into the month., contract: { request: "field-service.contracts.yaml#/$defs/invoice" } }
+    ports:
+      table: { canonical: true, system: erp, kind: record }
+
+processes:
+  request-to-cash:
+    name: Request to cash
+    description: "The service domain's process: from the request to the work approved, closed once finance reports the invoice paid."
+    owner: service-lead
+    domain: service
+    caseKey: { object: service-request }
+    trigger: { message: repair-request, from: customer, into: { contact: contact, problem: description } }
+    memory:
+      contact:           { description: "Who asked, as given in the request.", schema: "field-service.contracts.yaml#/$defs/contact" }
+      problem:           { description: "What is broken, in the customer's words." }
+      request-number:    { description: "The case key: correlates the objects' events to this case.", caches: { object: service-request, query: get } }
+      customer-number:   { description: "Which customer the case is for.", caches: { object: customer, query: get } }
+      quote-number:      { description: "The quote of this case.", caches: { object: quote, query: get } }
+      customer-reply:    { description: "What the customer said about the quote, and when.", schema: "field-service.contracts.yaml#/$defs/quote-reply" }
+      work-order-number: { description: "The work order of this case.", caches: { object: work-order, query: get } }
+    steps:
+      - id: register-request
+        name: Register the request
+        role: sales
+        consistency: retried
+        awaits: [{ message: repair-request, from: customer, into: { contact: contact, problem: description } }]
+        uses:
+          - { object: customer, query: find, from: [contact], into: [customer-number] }
+          - { object: customer, command: register, from: [contact], into: [customer-number] }
+          - { object: service-request, command: register, from: { problem: description, customer-number: customerNumber }, into: [request-number] }
+      - id: prepare-quote
+        name: Prepare and send the quote
+        role: sales
+        uses:
+          - { object: service-request, query: get, from: [request-number] }
+          - { object: price-list, query: prices }
+          - { object: customer, query: get, from: [customer-number] }
+          - { object: quote, command: create, from: [request-number, customer-number], into: [quote-number] }
+          - { object: quote, command: send, from: [quote-number] }
+        sends: [{ message: quote, to: customer, from: [quote-number] }]
+      - id: record-reply
+        name: Record the customer's reply
+        role: sales
+        awaits: [{ message: reply-to-quote, from: customer, into: { customer-reply: "." } }]
+        uses:
+          - { object: quote, command: accept, from: { quote-number: quoteNumber, customer-reply: reply } }
+          - { object: quote, command: decline, from: { quote-number: quoteNumber, customer-reply: reply } }
+      - id: plan-work
+        name: Plan the work
+        role: service-lead
+        awaits: [{ object: quote, event: accepted }]
+        uses:
+          - { object: quote, query: get, from: [quote-number] }
+          - { object: work-order, command: plan, from: [quote-number], into: [work-order-number] }
+      - id: do-work
+        name: Do the work and report it
+        role: technician
+        consistency: retried
+        awaits: [{ object: work-order, event: planned }]
+        uses:
+          - { object: work-order, query: get, from: [work-order-number] }
+          - { object: service-report, command: submit, from: [work-order-number] }
+          - { object: work-order, command: complete, from: [work-order-number] }
+      - id: approve-report
+        name: Approve the report
+        role: service-lead
+        uses:
+          - { object: service-report, query: get, from: [work-order-number] }
+          - { object: service-report, command: approve, from: [work-order-number] }
+      - id: close
+        name: Close the case
+        role: service-lead
+        consistency: retried
+        awaits: [{ object: invoice, event: paid }]
+        uses:
+          - { object: work-order, command: close, from: [work-order-number] }
+          - { object: service-request, command: close, from: [request-number] }
+
+  invoice-to-cash:
+    name: Invoice to cash
+    description: "The finance domain's process: started when a service report is approved, it ends when the invoice is paid."
+    owner: accounting
+    domain: finance
+    caseKey: { object: invoice }
+    trigger: { object: service-report, event: approved, into: [work-order-number] }
+    memory:
+      work-order-number: { description: "The approved work to invoice." }
+      quote-number:      { description: "The quote whose prices apply." }
+      request-number:    { description: "The service case, carried on the invoice so the service domain can correlate its paid event." }
+      customer-number:   { description: "Whom to invoice." }
+      invoice-number:    { description: "The case key: correlates the payment and the reminders.", caches: { object: invoice, query: get } }
+      payment-advice:    { description: "The bank's advice: amount, reference, date.", schema: "field-service.contracts.yaml#/$defs/payment-advice" }
+      reminders:         { description: "Payment reminders sent and the dunning level." }
+    steps:
+      - id: invoice
+        name: Invoice the work
+        role: accounting
+        automated: true
+        awaits: [{ object: service-report, event: approved, into: [work-order-number] }]
+        uses:
+          - { object: service-report, query: get, from: [work-order-number] }
+          - { object: work-order, query: get, from: [work-order-number], into: [quote-number] }
+          - { object: quote, query: get, from: [quote-number], into: [request-number, customer-number] }
+          - { object: price-list, query: prices }
+          - { object: customer, query: get, from: [customer-number] }
+          - { object: invoice, command: issue, from: [customer-number, quote-number, work-order-number, request-number], into: [invoice-number] }
+        sends: [{ message: invoice, to: customer, from: [invoice-number] }]
+      - id: match-payment
+        name: Match the payment to the invoice
+        role: accounting
+        consistency: compensated
+        awaits: [{ message: payment, from: bank, into: { payment-advice: "." } }]
+        uses:
+          - { object: payment, command: record, from: { payment-advice: "." } }
+          - { object: invoice, query: open, from: [invoice-number] }
+          - { object: invoice, command: mark-paid, from: { invoice-number: invoiceNumber, payment-advice: payment } }
+      - id: remind
+        name: Remind while unpaid
+        role: accounting
+        awaits: [{ schedule: weekly while the invoice is open }]
+        uses:
+          - { object: invoice, query: open, from: [invoice-number] }
+          - { object: customer, query: get, from: [customer-number] }
+        sends: [{ message: payment-reminder, to: customer, from: { invoice-number: invoiceNumber, reminders: level } }]
+        memory: { reads: [reminders], writes: [reminders] }
+
+processors:
+  render-invoices:
+    name: Render invoices
+    description: Renders the PDF of an invoice from its record and files it.
+    owner: accounting
+    status: live
+    consumes:
+      - { object: invoice, event: issued }
+    keeps:
+      - { object: invoice, port: pdf }
+  revenue:
+    name: Revenue figures
+    owner: accounting
+    status: planned
+    consumes:
+      - { object: invoice, event: issued }
+    acts:
+      - { object: revenue-report, command: apply }
+  supplier-price-sync:
+    name: Supplier price sync
+    scope: out
+    party: supplier
+    description: "New catalogue prices reach the price list. Run on the supplier's side; we know it happens, not how or when."
+
+lineage:
+  - { from: [service-request], to: quote, carries: scope and price, kind: decision, by: { process: request-to-cash, step: prepare-quote } }
+  - { from: [quote], to: work-order, carries: accepted scope, kind: decision, by: { process: request-to-cash, step: plan-work } }
+  - { from: [work-order], to: service-report, carries: what was done, kind: decision, by: { process: request-to-cash, step: do-work } }
+  - { from: [service-report, quote], to: invoice, carries: billable hours and parts at quoted prices, kind: decision, by: { process: invoice-to-cash, step: invoice } }
+  - { from: [invoice], to: revenue-report, carries: amounts by month, kind: derivation, by: { processor: revenue } }
+  - { from: [supplier-catalog], to: price-list, carries: part prices, kind: derivation, by: { processor: supplier-price-sync } }

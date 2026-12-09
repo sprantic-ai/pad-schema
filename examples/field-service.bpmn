@@ -1,0 +1,429 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Example of the pad BPMN conventions (README, "Mapping to BPMN"). Data from field-service.yaml.
+     One pool per process, and so per domain. Per task, in its lane: above = read from outside (queries),
+     below = written (commands, with the state reached). Process memory is not drawn: it is the tasks'
+     zeebe:ioMapping (properties panel). Between the pools: the objects' events that hand a case over. -->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+  xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+  xmlns:pad="https://sprantic.ai/schema/pad/0.1"
+  id="Definitions_fieldService" targetNamespace="https://sprantic.ai/pad/examples/field-service"
+  exporter="pad example layout" exporterVersion="0.2"
+  modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.10.0">
+  <bpmn:itemDefinition id="Item_customer" structureRef="pad:field-service#customer" />
+  <bpmn:dataStore id="DataStore_customer" name="Customer" itemSubjectRef="Item_customer" />
+  <bpmn:itemDefinition id="Item_supplierCatalog" structureRef="pad:field-service#supplier-catalog" />
+  <bpmn:dataStore id="DataStore_supplierCatalog" name="Supplier catalogue" itemSubjectRef="Item_supplierCatalog" />
+  <bpmn:itemDefinition id="Item_priceList" structureRef="pad:field-service#price-list" />
+  <bpmn:dataStore id="DataStore_priceList" name="Price list" itemSubjectRef="Item_priceList" />
+  <bpmn:itemDefinition id="Item_serviceRequest" structureRef="pad:field-service#service-request" />
+  <bpmn:dataStore id="DataStore_serviceRequest" name="Service request" itemSubjectRef="Item_serviceRequest" />
+  <bpmn:itemDefinition id="Item_quote" structureRef="pad:field-service#quote" />
+  <bpmn:dataStore id="DataStore_quote" name="Quote" itemSubjectRef="Item_quote" />
+  <bpmn:itemDefinition id="Item_workOrder" structureRef="pad:field-service#work-order" />
+  <bpmn:dataStore id="DataStore_workOrder" name="Work order" itemSubjectRef="Item_workOrder" />
+  <bpmn:itemDefinition id="Item_serviceReport" structureRef="pad:field-service#service-report" />
+  <bpmn:dataStore id="DataStore_serviceReport" name="Service report" itemSubjectRef="Item_serviceReport" />
+  <bpmn:itemDefinition id="Item_invoice" structureRef="pad:field-service#invoice" />
+  <bpmn:dataStore id="DataStore_invoice" name="Invoice" itemSubjectRef="Item_invoice" />
+  <bpmn:itemDefinition id="Item_payment" structureRef="pad:field-service#payment" />
+  <bpmn:dataStore id="DataStore_payment" name="Payment" itemSubjectRef="Item_payment" />
+  <bpmn:itemDefinition id="Item_revenueReport" structureRef="pad:field-service#revenue-report" />
+  <bpmn:dataStore id="DataStore_revenueReport" name="Revenue report" itemSubjectRef="Item_revenueReport" />
+  <bpmn:message id="Message_RepairRequest" name="Repair request"></bpmn:message>
+  <bpmn:message id="Message_ReplyToQuote" name="Reply to quote"><bpmn:extensionElements><zeebe:subscription correlationKey="=requestNumber" /></bpmn:extensionElements></bpmn:message>
+  <bpmn:message id="Message_quoteAccepted" name="quote.accepted"><bpmn:extensionElements><zeebe:subscription correlationKey="=requestNumber" /></bpmn:extensionElements></bpmn:message>
+  <bpmn:message id="Message_workOrderPlanned" name="work-order.planned"><bpmn:extensionElements><zeebe:subscription correlationKey="=requestNumber" /></bpmn:extensionElements></bpmn:message>
+  <bpmn:message id="Message_invoicePaid" name="invoice.paid"><bpmn:extensionElements><zeebe:subscription correlationKey="=requestNumber" /></bpmn:extensionElements></bpmn:message>
+  <bpmn:message id="Message_serviceReportApproved" name="service-report.approved"></bpmn:message>
+  <bpmn:message id="Message_Payment" name="Payment"><bpmn:extensionElements><zeebe:subscription correlationKey="=invoiceNumber" /></bpmn:extensionElements></bpmn:message>
+  <bpmn:collaboration id="Collaboration_fieldService">
+    <bpmn:participant id="Participant_customer" name="Customer" />
+    <bpmn:participant id="Participant_requestToCash" name="Request to cash · Service" processRef="request-to-cash" />
+    <bpmn:participant id="Participant_invoiceToCash" name="Invoice to cash · Finance" processRef="invoice-to-cash" />
+    <bpmn:participant id="Participant_bank" name="Bank" />
+    <bpmn:messageFlow id="MessageFlow_01" name="Repair request" sourceRef="Participant_customer" targetRef="start" />
+    <bpmn:messageFlow id="MessageFlow_02" name="Quote" sourceRef="prepare-quote" targetRef="Participant_customer" />
+    <bpmn:messageFlow id="MessageFlow_03" name="Reply to quote" sourceRef="Participant_customer" targetRef="catch-reply" />
+    <bpmn:messageFlow id="MessageFlow_04" name="Invoice" sourceRef="invoice" targetRef="Participant_customer" />
+    <bpmn:messageFlow id="MessageFlow_05" name="Payment" sourceRef="Participant_bank" targetRef="fin_catchPayment" />
+    <bpmn:messageFlow id="MessageFlow_06" name="Payment reminder" sourceRef="remind" targetRef="Participant_customer" />
+    <bpmn:messageFlow id="MessageFlow_handoff_1" name="Service report approved" sourceRef="approve-report" targetRef="fin_start" />
+    <bpmn:messageFlow id="MessageFlow_handoff_2" name="Invoice paid" sourceRef="match-payment" targetRef="catch-paid" />
+  </bpmn:collaboration>
+  <bpmn:process id="request-to-cash" name="Request to cash" isExecutable="true">
+    <bpmn:documentation>Domain: Service. The service domain&#x27;s process: from the request to the work approved, closed once finance reports the invoice paid.</bpmn:documentation>
+    <bpmn:laneSet id="LaneSet_requestToCash">
+      <bpmn:lane id="Lane_requestToCash_sales" name="Sales">
+        <bpmn:flowNodeRef>start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>register-request</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>prepare-quote</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>catch-reply</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>record-reply</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw-accepted</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end-declined</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_requestToCash_serviceLead" name="Service lead">
+        <bpmn:flowNodeRef>catch-quote-accepted</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>plan-work</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>approve-report</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>catch-paid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>close</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end-closed</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_requestToCash_technician" name="Technician">
+        <bpmn:flowNodeRef>catch-planned</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>do-work</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:dataStoreReference id="Read_registerRequest_0" name="Customer «master» · find" dataStoreRef="DataStore_customer"></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Write_registerRequest_0" name="Customer · register" dataStoreRef="DataStore_customer"></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Write_registerRequest_1" name="Service request · register [received]" dataStoreRef="DataStore_serviceRequest"><bpmn:dataState id="State_Write_registerRequest_1" name="received" /></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Read_prepareQuote_0" name="Service request · get" dataStoreRef="DataStore_serviceRequest"></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Read_prepareQuote_1" name="Price list «master» · prices" dataStoreRef="DataStore_priceList"></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Read_prepareQuote_2" name="Customer «master» · get" dataStoreRef="DataStore_customer"></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Write_prepareQuote_0" name="Quote · create [draft]" dataStoreRef="DataStore_quote"><bpmn:dataState id="State_Write_prepareQuote_0" name="draft" /></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Write_prepareQuote_1" name="Quote · send [sent]" dataStoreRef="DataStore_quote"><bpmn:dataState id="State_Write_prepareQuote_1" name="sent" /></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Write_recordReply_0" name="Quote · accept [accepted]" dataStoreRef="DataStore_quote"><bpmn:dataState id="State_Write_recordReply_0" name="accepted" /></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Write_recordReply_1" name="Quote · decline [declined]" dataStoreRef="DataStore_quote"><bpmn:dataState id="State_Write_recordReply_1" name="declined" /></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Read_planWork_0" name="Quote · get" dataStoreRef="DataStore_quote"></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Write_planWork_0" name="Work order · plan [planned]" dataStoreRef="DataStore_workOrder"><bpmn:dataState id="State_Write_planWork_0" name="planned" /></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Read_doWork_0" name="Work order · get" dataStoreRef="DataStore_workOrder"></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Write_doWork_0" name="Service report · submit [submitted]" dataStoreRef="DataStore_serviceReport"><bpmn:dataState id="State_Write_doWork_0" name="submitted" /></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Write_doWork_1" name="Work order · complete [done]" dataStoreRef="DataStore_workOrder"><bpmn:dataState id="State_Write_doWork_1" name="done" /></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Read_approveReport_0" name="Service report · get" dataStoreRef="DataStore_serviceReport"></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Write_approveReport_0" name="Service report · approve [approved]" dataStoreRef="DataStore_serviceReport"><bpmn:dataState id="State_Write_approveReport_0" name="approved" /></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Write_close_0" name="Work order · close [closed]" dataStoreRef="DataStore_workOrder"><bpmn:dataState id="State_Write_close_0" name="closed" /></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Write_close_1" name="Service request · close [closed]" dataStoreRef="DataStore_serviceRequest"><bpmn:dataState id="State_Write_close_1" name="closed" /></bpmn:dataStoreReference>
+    <bpmn:startEvent id="start" name="Repair request">
+      <bpmn:extensionElements><zeebe:ioMapping><zeebe:output source="=contact" target="contact" /><zeebe:output source="=description" target="problem" /></zeebe:ioMapping></bpmn:extensionElements>
+      <bpmn:outgoing>Flow_01</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="Def_start" messageRef="Message_RepairRequest" />
+    </bpmn:startEvent>
+    <bpmn:userTask id="register-request" name="Register the request">
+      <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition externalReference="forms/register-request" /><zeebe:ioMapping><zeebe:input source="=contact" target="contact" /><zeebe:input source="=problem" target="description" /><zeebe:input source="=customerNumber" target="customerNumber" /><zeebe:output source="=customerNumber" target="customerNumber" /><zeebe:output source="=requestNumber" target="requestNumber" /></zeebe:ioMapping><pad:use object="customer" query="find" /><pad:use object="customer" command="register" /><pad:use object="service-request" command="register" /><pad:consistency mode="retried" /></bpmn:extensionElements>
+      <bpmn:incoming>Flow_01</bpmn:incoming>
+      <bpmn:outgoing>Flow_02</bpmn:outgoing>
+      <bpmn:property id="Property_registerRequest" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="DIA_Read_registerRequest_0"><bpmn:sourceRef>Read_registerRequest_0</bpmn:sourceRef><bpmn:targetRef>Property_registerRequest</bpmn:targetRef></bpmn:dataInputAssociation>
+      <bpmn:dataOutputAssociation id="DOA_Write_registerRequest_0"><bpmn:targetRef>Write_registerRequest_0</bpmn:targetRef></bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="DOA_Write_registerRequest_1"><bpmn:targetRef>Write_registerRequest_1</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:userTask>
+    <bpmn:userTask id="prepare-quote" name="Prepare and send the quote">
+      <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition externalReference="forms/prepare-quote" /><zeebe:ioMapping><zeebe:input source="=requestNumber" target="requestNumber" /><zeebe:input source="=customerNumber" target="customerNumber" /><zeebe:input source="=quoteNumber" target="quoteNumber" /><zeebe:output source="=quoteNumber" target="quoteNumber" /></zeebe:ioMapping><pad:use object="service-request" query="get" /><pad:use object="price-list" query="prices" /><pad:use object="customer" query="get" /><pad:use object="quote" command="create" /><pad:use object="quote" command="send" /><pad:send message="quote" to="customer" /></bpmn:extensionElements>
+      <bpmn:incoming>Flow_02</bpmn:incoming>
+      <bpmn:outgoing>Flow_03</bpmn:outgoing>
+      <bpmn:property id="Property_prepareQuote" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="DIA_Read_prepareQuote_0"><bpmn:sourceRef>Read_prepareQuote_0</bpmn:sourceRef><bpmn:targetRef>Property_prepareQuote</bpmn:targetRef></bpmn:dataInputAssociation>
+      <bpmn:dataInputAssociation id="DIA_Read_prepareQuote_1"><bpmn:sourceRef>Read_prepareQuote_1</bpmn:sourceRef><bpmn:targetRef>Property_prepareQuote</bpmn:targetRef></bpmn:dataInputAssociation>
+      <bpmn:dataInputAssociation id="DIA_Read_prepareQuote_2"><bpmn:sourceRef>Read_prepareQuote_2</bpmn:sourceRef><bpmn:targetRef>Property_prepareQuote</bpmn:targetRef></bpmn:dataInputAssociation>
+      <bpmn:dataOutputAssociation id="DOA_Write_prepareQuote_0"><bpmn:targetRef>Write_prepareQuote_0</bpmn:targetRef></bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="DOA_Write_prepareQuote_1"><bpmn:targetRef>Write_prepareQuote_1</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:userTask>
+    <bpmn:intermediateCatchEvent id="catch-reply" name="Reply to quote">
+      <bpmn:extensionElements><zeebe:ioMapping><zeebe:output source="=customerReply" target="customerReply" /></zeebe:ioMapping></bpmn:extensionElements>
+      <bpmn:incoming>Flow_03</bpmn:incoming>
+      <bpmn:outgoing>Flow_04</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="Def_catchReply" messageRef="Message_ReplyToQuote" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:userTask id="record-reply" name="Record the customer&#x27;s reply">
+      <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition externalReference="forms/record-reply" /><zeebe:ioMapping><zeebe:input source="=quoteNumber" target="quoteNumber" /><zeebe:input source="=customerReply" target="reply" /></zeebe:ioMapping><pad:use object="quote" command="accept" /><pad:use object="quote" command="decline" /></bpmn:extensionElements>
+      <bpmn:incoming>Flow_04</bpmn:incoming>
+      <bpmn:outgoing>Flow_05</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="DOA_Write_recordReply_0"><bpmn:targetRef>Write_recordReply_0</bpmn:targetRef></bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="DOA_Write_recordReply_1"><bpmn:targetRef>Write_recordReply_1</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw-accepted" name="Accepted?" default="Flow_06">
+      <bpmn:incoming>Flow_05</bpmn:incoming>
+      <bpmn:outgoing>Flow_06</bpmn:outgoing>
+      <bpmn:outgoing>Flow_07</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="end-declined" name="Quote declined">
+      <bpmn:incoming>Flow_06</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:intermediateCatchEvent id="catch-quote-accepted" name="Quote accepted">
+
+      <bpmn:incoming>Flow_07</bpmn:incoming>
+      <bpmn:outgoing>Flow_08</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="Def_catchQuoteAccepted" messageRef="Message_quoteAccepted" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:userTask id="plan-work" name="Plan the work">
+      <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition externalReference="forms/plan-work" /><zeebe:ioMapping><zeebe:input source="=quoteNumber" target="quoteNumber" /><zeebe:output source="=workOrderNumber" target="workOrderNumber" /></zeebe:ioMapping><pad:use object="quote" query="get" /><pad:use object="work-order" command="plan" /></bpmn:extensionElements>
+      <bpmn:incoming>Flow_08</bpmn:incoming>
+      <bpmn:outgoing>Flow_09</bpmn:outgoing>
+      <bpmn:property id="Property_planWork" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="DIA_Read_planWork_0"><bpmn:sourceRef>Read_planWork_0</bpmn:sourceRef><bpmn:targetRef>Property_planWork</bpmn:targetRef></bpmn:dataInputAssociation>
+      <bpmn:dataOutputAssociation id="DOA_Write_planWork_0"><bpmn:targetRef>Write_planWork_0</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:userTask>
+    <bpmn:intermediateCatchEvent id="catch-planned" name="Work order planned">
+
+      <bpmn:incoming>Flow_09</bpmn:incoming>
+      <bpmn:outgoing>Flow_10</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="Def_catchPlanned" messageRef="Message_workOrderPlanned" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:userTask id="do-work" name="Do the work and report it">
+      <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition externalReference="forms/do-work" /><zeebe:ioMapping><zeebe:input source="=workOrderNumber" target="workOrderNumber" /></zeebe:ioMapping><pad:use object="work-order" query="get" /><pad:use object="service-report" command="submit" /><pad:use object="work-order" command="complete" /><pad:consistency mode="retried" /></bpmn:extensionElements>
+      <bpmn:incoming>Flow_10</bpmn:incoming>
+      <bpmn:outgoing>Flow_11</bpmn:outgoing>
+      <bpmn:property id="Property_doWork" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="DIA_Read_doWork_0"><bpmn:sourceRef>Read_doWork_0</bpmn:sourceRef><bpmn:targetRef>Property_doWork</bpmn:targetRef></bpmn:dataInputAssociation>
+      <bpmn:dataOutputAssociation id="DOA_Write_doWork_0"><bpmn:targetRef>Write_doWork_0</bpmn:targetRef></bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="DOA_Write_doWork_1"><bpmn:targetRef>Write_doWork_1</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:userTask>
+    <bpmn:userTask id="approve-report" name="Approve the report">
+      <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition externalReference="forms/approve-report" /><zeebe:ioMapping><zeebe:input source="=workOrderNumber" target="workOrderNumber" /></zeebe:ioMapping><pad:use object="service-report" query="get" /><pad:use object="service-report" command="approve" /></bpmn:extensionElements>
+      <bpmn:incoming>Flow_11</bpmn:incoming>
+      <bpmn:outgoing>Flow_12</bpmn:outgoing>
+      <bpmn:property id="Property_approveReport" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="DIA_Read_approveReport_0"><bpmn:sourceRef>Read_approveReport_0</bpmn:sourceRef><bpmn:targetRef>Property_approveReport</bpmn:targetRef></bpmn:dataInputAssociation>
+      <bpmn:dataOutputAssociation id="DOA_Write_approveReport_0"><bpmn:targetRef>Write_approveReport_0</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:userTask>
+    <bpmn:intermediateCatchEvent id="catch-paid" name="Invoice paid">
+
+      <bpmn:incoming>Flow_12</bpmn:incoming>
+      <bpmn:outgoing>Flow_13</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="Def_catchPaid" messageRef="Message_invoicePaid" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:userTask id="close" name="Close the case">
+      <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition externalReference="forms/close" /><zeebe:ioMapping><zeebe:input source="=workOrderNumber" target="workOrderNumber" /><zeebe:input source="=requestNumber" target="requestNumber" /></zeebe:ioMapping><pad:use object="work-order" command="close" /><pad:use object="service-request" command="close" /><pad:consistency mode="retried" /></bpmn:extensionElements>
+      <bpmn:incoming>Flow_13</bpmn:incoming>
+      <bpmn:outgoing>Flow_14</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="DOA_Write_close_0"><bpmn:targetRef>Write_close_0</bpmn:targetRef></bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="DOA_Write_close_1"><bpmn:targetRef>Write_close_1</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:userTask>
+    <bpmn:endEvent id="end-closed" name="Case closed">
+      <bpmn:incoming>Flow_14</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_01" sourceRef="start" targetRef="register-request"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_02" sourceRef="register-request" targetRef="prepare-quote"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_03" sourceRef="prepare-quote" targetRef="catch-reply"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_04" sourceRef="catch-reply" targetRef="record-reply"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_05" sourceRef="record-reply" targetRef="gw-accepted"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_06" name="declined" sourceRef="gw-accepted" targetRef="end-declined"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_07" name="accepted" sourceRef="gw-accepted" targetRef="catch-quote-accepted">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=customerReply.answer = &quot;accepted&quot;</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_08" sourceRef="catch-quote-accepted" targetRef="plan-work"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_09" sourceRef="plan-work" targetRef="catch-planned"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_10" sourceRef="catch-planned" targetRef="do-work"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_11" sourceRef="do-work" targetRef="approve-report"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_12" sourceRef="approve-report" targetRef="catch-paid"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_13" sourceRef="catch-paid" targetRef="close"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_14" sourceRef="close" targetRef="end-closed"></bpmn:sequenceFlow>
+  </bpmn:process>
+  <bpmn:process id="invoice-to-cash" name="Invoice to cash" isExecutable="true">
+    <bpmn:documentation>Domain: Finance. The finance domain&#x27;s process: started when a service report is approved, it ends when the invoice is paid.</bpmn:documentation>
+    <bpmn:laneSet id="LaneSet_invoiceToCash">
+      <bpmn:lane id="Lane_invoiceToCash_accounting" name="Accounting">
+        <bpmn:flowNodeRef>fin_start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>invoice</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>fin_evgw</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>fin_catchPayment</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>fin_timer</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>match-payment</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>remind</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>fin_endPaid</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:dataStoreReference id="Read_invoice_0" name="Service report · get" dataStoreRef="DataStore_serviceReport"></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Read_invoice_1" name="Work order · get" dataStoreRef="DataStore_workOrder"></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Read_invoice_2" name="Quote · get" dataStoreRef="DataStore_quote"></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Read_invoice_3" name="Price list «master» · prices" dataStoreRef="DataStore_priceList"></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Read_invoice_4" name="Customer «master» · get" dataStoreRef="DataStore_customer"></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Write_invoice_0" name="Invoice · issue [issued]" dataStoreRef="DataStore_invoice"><bpmn:dataState id="State_Write_invoice_0" name="issued" /></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Read_matchPayment_0" name="Invoice · open" dataStoreRef="DataStore_invoice"></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Write_matchPayment_0" name="Payment · record" dataStoreRef="DataStore_payment"></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Write_matchPayment_1" name="Invoice · mark-paid [paid]" dataStoreRef="DataStore_invoice"><bpmn:dataState id="State_Write_matchPayment_1" name="paid" /></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Read_remind_0" name="Invoice · open" dataStoreRef="DataStore_invoice"></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Read_remind_1" name="Customer «master» · get" dataStoreRef="DataStore_customer"></bpmn:dataStoreReference>
+    <bpmn:startEvent id="fin_start" name="Service report approved">
+      <bpmn:extensionElements><zeebe:ioMapping><zeebe:output source="=workOrderNumber" target="workOrderNumber" /></zeebe:ioMapping></bpmn:extensionElements>
+      <bpmn:outgoing>Fin_Flow_01</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="Def_fin_start" messageRef="Message_serviceReportApproved" />
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="invoice" name="Invoice the work">
+      <bpmn:extensionElements><zeebe:taskDefinition type="invoice-to-cash.invoice" /><zeebe:ioMapping><zeebe:input source="=workOrderNumber" target="workOrderNumber" /><zeebe:input source="=quoteNumber" target="quoteNumber" /><zeebe:input source="=customerNumber" target="customerNumber" /><zeebe:input source="=requestNumber" target="requestNumber" /><zeebe:input source="=invoiceNumber" target="invoiceNumber" /><zeebe:output source="=quoteNumber" target="quoteNumber" /><zeebe:output source="=requestNumber" target="requestNumber" /><zeebe:output source="=customerNumber" target="customerNumber" /><zeebe:output source="=invoiceNumber" target="invoiceNumber" /></zeebe:ioMapping><pad:use object="service-report" query="get" /><pad:use object="work-order" query="get" /><pad:use object="quote" query="get" /><pad:use object="price-list" query="prices" /><pad:use object="customer" query="get" /><pad:use object="invoice" command="issue" /><pad:send message="invoice" to="customer" /></bpmn:extensionElements>
+      <bpmn:incoming>Fin_Flow_01</bpmn:incoming>
+      <bpmn:outgoing>Fin_Flow_02</bpmn:outgoing>
+      <bpmn:property id="Property_invoice" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="DIA_Read_invoice_0"><bpmn:sourceRef>Read_invoice_0</bpmn:sourceRef><bpmn:targetRef>Property_invoice</bpmn:targetRef></bpmn:dataInputAssociation>
+      <bpmn:dataInputAssociation id="DIA_Read_invoice_1"><bpmn:sourceRef>Read_invoice_1</bpmn:sourceRef><bpmn:targetRef>Property_invoice</bpmn:targetRef></bpmn:dataInputAssociation>
+      <bpmn:dataInputAssociation id="DIA_Read_invoice_2"><bpmn:sourceRef>Read_invoice_2</bpmn:sourceRef><bpmn:targetRef>Property_invoice</bpmn:targetRef></bpmn:dataInputAssociation>
+      <bpmn:dataInputAssociation id="DIA_Read_invoice_3"><bpmn:sourceRef>Read_invoice_3</bpmn:sourceRef><bpmn:targetRef>Property_invoice</bpmn:targetRef></bpmn:dataInputAssociation>
+      <bpmn:dataInputAssociation id="DIA_Read_invoice_4"><bpmn:sourceRef>Read_invoice_4</bpmn:sourceRef><bpmn:targetRef>Property_invoice</bpmn:targetRef></bpmn:dataInputAssociation>
+      <bpmn:dataOutputAssociation id="DOA_Write_invoice_0"><bpmn:targetRef>Write_invoice_0</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:serviceTask>
+    <bpmn:eventBasedGateway id="fin_evgw">
+      <bpmn:incoming>Fin_Flow_02</bpmn:incoming>
+      <bpmn:incoming>Fin_Flow_06</bpmn:incoming>
+      <bpmn:outgoing>Fin_Flow_03</bpmn:outgoing>
+      <bpmn:outgoing>Fin_Flow_04</bpmn:outgoing>
+    </bpmn:eventBasedGateway>
+    <bpmn:intermediateCatchEvent id="fin_catchPayment" name="Payment">
+      <bpmn:extensionElements><zeebe:ioMapping><zeebe:output source="=paymentAdvice" target="paymentAdvice" /></zeebe:ioMapping></bpmn:extensionElements>
+      <bpmn:incoming>Fin_Flow_03</bpmn:incoming>
+      <bpmn:outgoing>Fin_Flow_07</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="Def_fin_catchPayment" messageRef="Message_Payment" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="fin_timer" name="A week passed">
+
+      <bpmn:incoming>Fin_Flow_04</bpmn:incoming>
+      <bpmn:outgoing>Fin_Flow_05</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="Def_fin_timer"><bpmn:timeDuration xsi:type="bpmn:tFormalExpression">P7D</bpmn:timeDuration></bpmn:timerEventDefinition>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:userTask id="match-payment" name="Match the payment to the invoice">
+      <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition externalReference="forms/match-payment" /><zeebe:ioMapping><zeebe:input source="=paymentAdvice" target="paymentAdvice" /><zeebe:input source="=invoiceNumber" target="invoiceNumber" /><zeebe:input source="=paymentAdvice" target="payment" /></zeebe:ioMapping><pad:use object="payment" command="record" /><pad:use object="invoice" query="open" /><pad:use object="invoice" command="mark-paid" /><pad:consistency mode="compensated" /></bpmn:extensionElements>
+      <bpmn:incoming>Fin_Flow_07</bpmn:incoming>
+      <bpmn:outgoing>Fin_Flow_08</bpmn:outgoing>
+      <bpmn:property id="Property_matchPayment" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="DIA_Read_matchPayment_0"><bpmn:sourceRef>Read_matchPayment_0</bpmn:sourceRef><bpmn:targetRef>Property_matchPayment</bpmn:targetRef></bpmn:dataInputAssociation>
+      <bpmn:dataOutputAssociation id="DOA_Write_matchPayment_0"><bpmn:targetRef>Write_matchPayment_0</bpmn:targetRef></bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="DOA_Write_matchPayment_1"><bpmn:targetRef>Write_matchPayment_1</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:userTask>
+    <bpmn:userTask id="remind" name="Remind while unpaid">
+      <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition externalReference="forms/remind" /><zeebe:ioMapping><zeebe:input source="=invoiceNumber" target="invoiceNumber" /><zeebe:input source="=customerNumber" target="customerNumber" /><zeebe:input source="=reminders" target="level" /><zeebe:input source="=reminders" target="reminders" /><zeebe:output source="=reminders" target="reminders" /></zeebe:ioMapping><pad:use object="invoice" query="open" /><pad:use object="customer" query="get" /><pad:send message="payment-reminder" to="customer" /></bpmn:extensionElements>
+      <bpmn:incoming>Fin_Flow_05</bpmn:incoming>
+      <bpmn:outgoing>Fin_Flow_06</bpmn:outgoing>
+      <bpmn:property id="Property_remind" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="DIA_Read_remind_0"><bpmn:sourceRef>Read_remind_0</bpmn:sourceRef><bpmn:targetRef>Property_remind</bpmn:targetRef></bpmn:dataInputAssociation>
+      <bpmn:dataInputAssociation id="DIA_Read_remind_1"><bpmn:sourceRef>Read_remind_1</bpmn:sourceRef><bpmn:targetRef>Property_remind</bpmn:targetRef></bpmn:dataInputAssociation>
+    </bpmn:userTask>
+    <bpmn:endEvent id="fin_endPaid" name="Invoice paid">
+      <bpmn:incoming>Fin_Flow_08</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Fin_Flow_01" sourceRef="fin_start" targetRef="invoice"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Fin_Flow_02" sourceRef="invoice" targetRef="fin_evgw"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Fin_Flow_03" sourceRef="fin_evgw" targetRef="fin_catchPayment"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Fin_Flow_04" sourceRef="fin_evgw" targetRef="fin_timer"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Fin_Flow_05" sourceRef="fin_timer" targetRef="remind"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Fin_Flow_06" sourceRef="remind" targetRef="fin_evgw"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Fin_Flow_07" sourceRef="fin_catchPayment" targetRef="match-payment"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Fin_Flow_08" sourceRef="match-payment" targetRef="fin_endPaid"></bpmn:sequenceFlow>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_1">
+    <bpmndi:BPMNPlane id="Plane_1" bpmnElement="Collaboration_fieldService">
+      <bpmndi:BPMNShape id="Participant_customer_di" bpmnElement="Participant_customer" isHorizontal="true"><dc:Bounds x="160" y="0" width="3080" height="60" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_requestToCash_di" bpmnElement="Participant_requestToCash" isHorizontal="true" isExpanded="true"><dc:Bounds x="160" y="130" width="2485" height="990" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_invoiceToCash_di" bpmnElement="Participant_invoiceToCash" isHorizontal="true" isExpanded="true"><dc:Bounds x="1945" y="1190" width="1295" height="660" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_bank_di" bpmnElement="Participant_bank" isHorizontal="true"><dc:Bounds x="160" y="1920" width="3080" height="60" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_requestToCash_sales_di" bpmnElement="Lane_requestToCash_sales" isHorizontal="true"><dc:Bounds x="190" y="130" width="2455" height="330" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_requestToCash_serviceLead_di" bpmnElement="Lane_requestToCash_serviceLead" isHorizontal="true"><dc:Bounds x="190" y="460" width="2455" height="330" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_requestToCash_technician_di" bpmnElement="Lane_requestToCash_technician" isHorizontal="true"><dc:Bounds x="190" y="790" width="2455" height="330" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_invoiceToCash_accounting_di" bpmnElement="Lane_invoiceToCash_accounting" isHorizontal="true"><dc:Bounds x="1975" y="1190" width="1265" height="660" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_di" bpmnElement="start"><dc:Bounds x="272" y="262" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="register-request_di" bpmnElement="register-request"><dc:Bounds x="405" y="240" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="prepare-quote_di" bpmnElement="prepare-quote"><dc:Bounds x="672" y="240" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="catch-reply_di" bpmnElement="catch-reply"><dc:Bounds x="927" y="262" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="record-reply_di" bpmnElement="record-reply"><dc:Bounds x="1060" y="240" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw-accepted_di" bpmnElement="gw-accepted" isMarkerVisible="true"><dc:Bounds x="1260" y="255" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end-declined_di" bpmnElement="end-declined"><dc:Bounds x="1387" y="262" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="catch-quote-accepted_di" bpmnElement="catch-quote-accepted"><dc:Bounds x="1387" y="592" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="plan-work_di" bpmnElement="plan-work"><dc:Bounds x="1500" y="570" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="catch-planned_di" bpmnElement="catch-planned"><dc:Bounds x="1687" y="922" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="do-work_di" bpmnElement="do-work"><dc:Bounds x="1820" y="900" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="approve-report_di" bpmnElement="approve-report"><dc:Bounds x="2020" y="570" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="catch-paid_di" bpmnElement="catch-paid"><dc:Bounds x="2207" y="592" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="close_di" bpmnElement="close"><dc:Bounds x="2340" y="570" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end-closed_di" bpmnElement="end-closed"><dc:Bounds x="2547" y="592" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fin_start_di" bpmnElement="fin_start"><dc:Bounds x="2057" y="1652" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="invoice_di" bpmnElement="invoice"><dc:Bounds x="2332" y="1630" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fin_evgw_di" bpmnElement="fin_evgw"><dc:Bounds x="2675" y="1645" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fin_catchPayment_di" bpmnElement="fin_catchPayment"><dc:Bounds x="2802" y="1652" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fin_timer_di" bpmnElement="fin_timer"><dc:Bounds x="2802" y="1322" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="match-payment_di" bpmnElement="match-payment"><dc:Bounds x="2935" y="1630" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="remind_di" bpmnElement="remind"><dc:Bounds x="2935" y="1300" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fin_endPaid_di" bpmnElement="fin_endPaid"><dc:Bounds x="3142" y="1652" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_registerRequest_0_di" bpmnElement="Read_registerRequest_0"><dc:Bounds x="435" y="145" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_registerRequest_0_di" bpmnElement="Write_registerRequest_0"><dc:Bounds x="388" y="365" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_registerRequest_1_di" bpmnElement="Write_registerRequest_1"><dc:Bounds x="482" y="365" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_prepareQuote_0_di" bpmnElement="Read_prepareQuote_0"><dc:Bounds x="608" y="145" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_prepareQuote_1_di" bpmnElement="Read_prepareQuote_1"><dc:Bounds x="702" y="145" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_prepareQuote_2_di" bpmnElement="Read_prepareQuote_2"><dc:Bounds x="798" y="145" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_prepareQuote_0_di" bpmnElement="Write_prepareQuote_0"><dc:Bounds x="655" y="365" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_prepareQuote_1_di" bpmnElement="Write_prepareQuote_1"><dc:Bounds x="750" y="365" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_recordReply_0_di" bpmnElement="Write_recordReply_0"><dc:Bounds x="1042" y="365" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_recordReply_1_di" bpmnElement="Write_recordReply_1"><dc:Bounds x="1138" y="365" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_planWork_0_di" bpmnElement="Read_planWork_0"><dc:Bounds x="1530" y="475" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_planWork_0_di" bpmnElement="Write_planWork_0"><dc:Bounds x="1530" y="695" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_doWork_0_di" bpmnElement="Read_doWork_0"><dc:Bounds x="1850" y="805" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_doWork_0_di" bpmnElement="Write_doWork_0"><dc:Bounds x="1802" y="1025" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_doWork_1_di" bpmnElement="Write_doWork_1"><dc:Bounds x="1898" y="1025" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_approveReport_0_di" bpmnElement="Read_approveReport_0"><dc:Bounds x="2050" y="475" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_approveReport_0_di" bpmnElement="Write_approveReport_0"><dc:Bounds x="2050" y="695" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_close_0_di" bpmnElement="Write_close_0"><dc:Bounds x="2322" y="695" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_close_1_di" bpmnElement="Write_close_1"><dc:Bounds x="2418" y="695" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_invoice_0_di" bpmnElement="Read_invoice_0"><dc:Bounds x="2172" y="1535" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_invoice_1_di" bpmnElement="Read_invoice_1"><dc:Bounds x="2268" y="1535" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_invoice_2_di" bpmnElement="Read_invoice_2"><dc:Bounds x="2362" y="1535" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_invoice_3_di" bpmnElement="Read_invoice_3"><dc:Bounds x="2458" y="1535" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_invoice_4_di" bpmnElement="Read_invoice_4"><dc:Bounds x="2552" y="1535" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_invoice_0_di" bpmnElement="Write_invoice_0"><dc:Bounds x="2362" y="1755" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_matchPayment_0_di" bpmnElement="Read_matchPayment_0"><dc:Bounds x="2965" y="1535" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_matchPayment_0_di" bpmnElement="Write_matchPayment_0"><dc:Bounds x="2918" y="1755" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_matchPayment_1_di" bpmnElement="Write_matchPayment_1"><dc:Bounds x="3012" y="1755" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_remind_0_di" bpmnElement="Read_remind_0"><dc:Bounds x="2918" y="1205" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_remind_1_di" bpmnElement="Read_remind_1"><dc:Bounds x="3012" y="1205" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_01_di" bpmnElement="Flow_01"><di:waypoint x="308" y="280" /><di:waypoint x="405" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_02_di" bpmnElement="Flow_02"><di:waypoint x="515" y="280" /><di:waypoint x="672" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_03_di" bpmnElement="Flow_03"><di:waypoint x="782" y="280" /><di:waypoint x="927" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_04_di" bpmnElement="Flow_04"><di:waypoint x="963" y="280" /><di:waypoint x="1060" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_05_di" bpmnElement="Flow_05"><di:waypoint x="1170" y="280" /><di:waypoint x="1260" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_06_di" bpmnElement="Flow_06"><di:waypoint x="1310" y="280" /><di:waypoint x="1387" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_07_di" bpmnElement="Flow_07"><di:waypoint x="1285" y="305" /><di:waypoint x="1285" y="610" /><di:waypoint x="1387" y="610" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_08_di" bpmnElement="Flow_08"><di:waypoint x="1423" y="610" /><di:waypoint x="1500" y="610" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_09_di" bpmnElement="Flow_09"><di:waypoint x="1610" y="610" /><di:waypoint x="1648" y="610" /><di:waypoint x="1648" y="940" /><di:waypoint x="1687" y="940" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_10_di" bpmnElement="Flow_10"><di:waypoint x="1723" y="940" /><di:waypoint x="1820" y="940" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_11_di" bpmnElement="Flow_11"><di:waypoint x="1930" y="940" /><di:waypoint x="1975" y="940" /><di:waypoint x="1975" y="610" /><di:waypoint x="2020" y="610" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_12_di" bpmnElement="Flow_12"><di:waypoint x="2130" y="610" /><di:waypoint x="2207" y="610" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_13_di" bpmnElement="Flow_13"><di:waypoint x="2243" y="610" /><di:waypoint x="2340" y="610" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_14_di" bpmnElement="Flow_14"><di:waypoint x="2450" y="610" /><di:waypoint x="2547" y="610" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fin_Flow_01_di" bpmnElement="Fin_Flow_01"><di:waypoint x="2093" y="1670" /><di:waypoint x="2332" y="1670" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fin_Flow_02_di" bpmnElement="Fin_Flow_02"><di:waypoint x="2442" y="1670" /><di:waypoint x="2675" y="1670" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fin_Flow_03_di" bpmnElement="Fin_Flow_03"><di:waypoint x="2725" y="1670" /><di:waypoint x="2802" y="1670" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fin_Flow_04_di" bpmnElement="Fin_Flow_04"><di:waypoint x="2700" y="1645" /><di:waypoint x="2700" y="1340" /><di:waypoint x="2802" y="1340" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fin_Flow_05_di" bpmnElement="Fin_Flow_05"><di:waypoint x="2838" y="1340" /><di:waypoint x="2935" y="1340" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fin_Flow_06_di" bpmnElement="Fin_Flow_06"><di:waypoint x="2990" y="1300" /><di:waypoint x="2990" y="1270" /><di:waypoint x="2700" y="1270" /><di:waypoint x="2700" y="1645" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fin_Flow_07_di" bpmnElement="Fin_Flow_07"><di:waypoint x="2838" y="1670" /><di:waypoint x="2935" y="1670" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fin_Flow_08_di" bpmnElement="Fin_Flow_08"><di:waypoint x="3045" y="1670" /><di:waypoint x="3142" y="1670" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_registerRequest_0_di" bpmnElement="DIA_Read_registerRequest_0"><di:waypoint x="460" y="195" /><di:waypoint x="460" y="240" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_registerRequest_0_di" bpmnElement="DOA_Write_registerRequest_0"><di:waypoint x="460" y="320" /><di:waypoint x="412" y="365" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_registerRequest_1_di" bpmnElement="DOA_Write_registerRequest_1"><di:waypoint x="460" y="320" /><di:waypoint x="508" y="365" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_prepareQuote_0_di" bpmnElement="DIA_Read_prepareQuote_0"><di:waypoint x="632" y="195" /><di:waypoint x="728" y="240" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_prepareQuote_1_di" bpmnElement="DIA_Read_prepareQuote_1"><di:waypoint x="728" y="195" /><di:waypoint x="728" y="240" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_prepareQuote_2_di" bpmnElement="DIA_Read_prepareQuote_2"><di:waypoint x="822" y="195" /><di:waypoint x="728" y="240" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_prepareQuote_0_di" bpmnElement="DOA_Write_prepareQuote_0"><di:waypoint x="728" y="320" /><di:waypoint x="680" y="365" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_prepareQuote_1_di" bpmnElement="DOA_Write_prepareQuote_1"><di:waypoint x="728" y="320" /><di:waypoint x="775" y="365" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_recordReply_0_di" bpmnElement="DOA_Write_recordReply_0"><di:waypoint x="1115" y="320" /><di:waypoint x="1068" y="365" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_recordReply_1_di" bpmnElement="DOA_Write_recordReply_1"><di:waypoint x="1115" y="320" /><di:waypoint x="1162" y="365" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_planWork_0_di" bpmnElement="DIA_Read_planWork_0"><di:waypoint x="1555" y="525" /><di:waypoint x="1555" y="570" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_planWork_0_di" bpmnElement="DOA_Write_planWork_0"><di:waypoint x="1555" y="650" /><di:waypoint x="1555" y="695" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_doWork_0_di" bpmnElement="DIA_Read_doWork_0"><di:waypoint x="1875" y="855" /><di:waypoint x="1875" y="900" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_doWork_0_di" bpmnElement="DOA_Write_doWork_0"><di:waypoint x="1875" y="980" /><di:waypoint x="1828" y="1025" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_doWork_1_di" bpmnElement="DOA_Write_doWork_1"><di:waypoint x="1875" y="980" /><di:waypoint x="1922" y="1025" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_approveReport_0_di" bpmnElement="DIA_Read_approveReport_0"><di:waypoint x="2075" y="525" /><di:waypoint x="2075" y="570" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_approveReport_0_di" bpmnElement="DOA_Write_approveReport_0"><di:waypoint x="2075" y="650" /><di:waypoint x="2075" y="695" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_close_0_di" bpmnElement="DOA_Write_close_0"><di:waypoint x="2395" y="650" /><di:waypoint x="2348" y="695" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_close_1_di" bpmnElement="DOA_Write_close_1"><di:waypoint x="2395" y="650" /><di:waypoint x="2442" y="695" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_invoice_0_di" bpmnElement="DIA_Read_invoice_0"><di:waypoint x="2198" y="1585" /><di:waypoint x="2388" y="1630" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_invoice_1_di" bpmnElement="DIA_Read_invoice_1"><di:waypoint x="2292" y="1585" /><di:waypoint x="2388" y="1630" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_invoice_2_di" bpmnElement="DIA_Read_invoice_2"><di:waypoint x="2388" y="1585" /><di:waypoint x="2388" y="1630" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_invoice_3_di" bpmnElement="DIA_Read_invoice_3"><di:waypoint x="2482" y="1585" /><di:waypoint x="2388" y="1630" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_invoice_4_di" bpmnElement="DIA_Read_invoice_4"><di:waypoint x="2578" y="1585" /><di:waypoint x="2388" y="1630" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_invoice_0_di" bpmnElement="DOA_Write_invoice_0"><di:waypoint x="2388" y="1710" /><di:waypoint x="2388" y="1755" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_matchPayment_0_di" bpmnElement="DIA_Read_matchPayment_0"><di:waypoint x="2990" y="1585" /><di:waypoint x="2990" y="1630" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_matchPayment_0_di" bpmnElement="DOA_Write_matchPayment_0"><di:waypoint x="2990" y="1710" /><di:waypoint x="2942" y="1755" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_matchPayment_1_di" bpmnElement="DOA_Write_matchPayment_1"><di:waypoint x="2990" y="1710" /><di:waypoint x="3038" y="1755" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_remind_0_di" bpmnElement="DIA_Read_remind_0"><di:waypoint x="2942" y="1255" /><di:waypoint x="2990" y="1300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_remind_1_di" bpmnElement="DIA_Read_remind_1"><di:waypoint x="3038" y="1255" /><di:waypoint x="2990" y="1300" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_01_di" bpmnElement="MessageFlow_01"><di:waypoint x="280" y="60" /><di:waypoint x="280" y="262" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_02_di" bpmnElement="MessageFlow_02"><di:waypoint x="774" y="240" /><di:waypoint x="774" y="60" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_03_di" bpmnElement="MessageFlow_03"><di:waypoint x="935" y="60" /><di:waypoint x="935" y="262" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_04_di" bpmnElement="MessageFlow_04"><di:waypoint x="2434" y="1630" /><di:waypoint x="2434" y="60" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_05_di" bpmnElement="MessageFlow_05"><di:waypoint x="2810" y="1920" /><di:waypoint x="2810" y="1688" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_06_di" bpmnElement="MessageFlow_06"><di:waypoint x="3037" y="1300" /><di:waypoint x="3037" y="60" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_handoff_1_di" bpmnElement="MessageFlow_handoff_1"><di:waypoint x="2075" y="650" /><di:waypoint x="2075" y="1652" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_handoff_2_di" bpmnElement="MessageFlow_handoff_2"><di:waypoint x="3045" y="1645" /><di:waypoint x="3075" y="1645" /><di:waypoint x="3075" y="1155" /><di:waypoint x="2225" y="1155" /><di:waypoint x="2225" y="628" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
