@@ -336,7 +336,7 @@
           "required": [
             "description"
           ],
-          "description": "The object's key (sprantic ADR-001). Also the correlation key processes and events use.",
+          "description": "The object's key. Also the correlation key processes and events use.",
           "properties": {
             "description": {
               "type": "string",
@@ -467,7 +467,7 @@
         },
         "references": {
           "type": "object",
-          "description": "This object's fields that hold another object's key (sprantic ADR-001).",
+          "description": "This object's fields that hold another object's key.",
           "propertyNames": {
             "type": "string",
             "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
@@ -483,7 +483,7 @@
               "ref": {
                 "type": "string",
                 "pattern": "^([a-z][a-z0-9-]*/)?[a-z][a-z0-9]*(-[a-z0-9]+)*$|^[a-z][a-z0-9-]*/[A-Z][A-Za-z0-9]*$",
-                "description": "An object of this model, or <catalog>/<Asset> of another catalog."
+                "description": "An object of this model, or <model>/<object> of another model."
               },
               "label": {
                 "enum": [
@@ -622,7 +622,7 @@
           },
           "uniqueItems": true,
           "minItems": 1,
-          "description": "Who may issue the command (sprantic: commands[].roles). A step using it must be done by one of them."
+          "description": "Who may issue the command. A step using it must be done by one of them."
         }
       }
     },
@@ -657,7 +657,7 @@
       "required": [
         "kind"
       ],
-      "description": "One way to get at the object: the sprantic catalog's output port, plus the non-digital kinds a business also has. At most one of system and place.",
+      "description": "One way to get at the object: a data product's output port, plus the non-digital kinds a business also has. At most one of system and place.",
       "properties": {
         "kind": {
           "enum": [
@@ -1352,7 +1352,7 @@
       }
     },
     "mapping": {
-      "description": "The consumer's half of the contract (the sprantic catalog's expects.fields), between process memory and the contract's fields. A list binds each memory key to the field of the same name or its camelCase; an object maps memory key → field path. pad.py check resolves the fields against the schema.",
+      "description": "The consumer's half of the contract, between process memory and the contract's fields. A list binds each memory key to the field of the same name or its camelCase; an object maps memory key → field path. pad.py check resolves the fields against the schema.",
       "oneOf": [
         {
           "type": "array",
@@ -1369,7 +1369,7 @@
           "additionalProperties": {
             "type": "string",
             "pattern": "^(\\.|[A-Za-z_][A-Za-z0-9_]*(\\[\\])?(\\.[A-Za-z_][A-Za-z0-9_]*(\\[\\])?)*)$",
-            "description": "A field path in the contract's schema, as in the sprantic catalog's expects.fields ('customer.number', 'lines[].amount'); '.' = the whole value."
+            "description": "A field path in the contract's schema ('customer.number', 'lines[].amount'); '.' = the whole value."
           }
         }
       ]

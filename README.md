@@ -145,10 +145,10 @@ classDiagram
 | **External** | a party outside the model: a customer, a bank, a supplier. It sends and receives **messages**, each with a direction and a contract. |
 | **Object** | a thing the business keeps regardless of any process; it outlives every case. Its **owner** (a role) or, outside our scope, the **party** that keeps it. Its **key** (what identifies one instance, a pattern, who assigns it), its **status** (stub → draft → agreed → live → deprecated → retired), **pii** per field, retention, egress policy and SLO, a lifecycle, and its **kind**: `master` (reference data kept outside the processes that read it), `transactional` (business data the processes create and change) or `derived` (computed from other objects, kept by a processor). |
 | ↳ **Provider** | who serves the object's interface: a `system` accessed directly, an `api`, a `business-service`, a `data-product`, or a `human-proxy` that passes the data to and from people. Its **scope** says whether it is within our reach. An operation may name its own provider. |
-| ↳ **Port** | a way to get at the data, the sprantic catalog's *output port*: `api`, `events`, `file`, `document`, plus the non-digital `record` (used through a program's screens), `paper` and `physical`. Exactly one is **canonical** (the fact); the others are **derived** from it, each naming its source and what keeps it in step. |
+| ↳ **Port** | a way to get at the data, a data product's *output port*: `api`, `events`, `file`, `document`, plus the non-digital `record` (used through a program's screens), `paper` and `physical`. Exactly one is **canonical** (the fact); the others are **derived** from it, each naming its source and what keeps it in step. |
 | ↳ **Query / Command / Event** | the interface: a query answers and changes nothing; a command is the only way the object changes, `roles` says who may issue it and `compensatedBy` names the command that undoes it; an event is what the object announces about its own lifecycle. |
 | ↳ **Contract** | the agreement on one operation, event or message: `request`, `response`, `payload` as schema references; `interaction` sync or async (with the `reply` event that carries the result); promises with their verifiers; SLA. |
-| ↳ **Reference** | a field holding another object's key, `live` (the current value) or `snapshot` (kept with the record when written). May point to `<catalog>/<Asset>` of another catalog. |
+| ↳ **Reference** | a field holding another object's key, `live` (the current value) or `snapshot` (kept with the record when written). May point to `<model>/<object>` of another model. |
 | **Process** | an ordered set of acts for one case, in one domain: the domain of its case object. Has a case key (the correlation key) and its own memory. |
 | ↳ **Step** | one act: who does it, what it awaits (an event, a message, a schedule), which operations it uses (several are fine), which messages it sends, and for each, the **mapping** between process memory and the contract's fields: `from` (handed in) and `into` (given back). A step that commands several objects says how it behaves when one is refused: its **consistency**. |
 | ↳ **Memory** | what only the process needs: where the case stands, what someone said, the numbers it carries forward. Optionally the schema of its value, or the query of the object it caches. |
@@ -170,9 +170,8 @@ any of these, and can change without touching the process:
 | `data-product` | the supplier's catalogue, outside our scope | the schema of what it offers; `scope: external` |
 | `human-proxy` | the technician app, which asks a person and returns the answer | `interaction: async`, the `reply` event, an SLA in business terms |
 
-`pad.py check` resolves every mapping against the contract's schema, as the sprantic catalog's
-`catalog check` does for `expects.fields`. A renamed field fails the check instead of failing in
-production. It warns when a human proxy's contract is synchronous, and when an operation is used
+`pad.py check` resolves every mapping against the contract's schema: a mapping is the consumer's
+half of the contract. A renamed field fails the check instead of failing in production. It warns when a human proxy's contract is synchronous, and when an operation is used
 without a contract. On `stub` and `draft` objects these are only notes, and `todo` schemas are
 allowed there.
 
@@ -373,30 +372,6 @@ user tasks reference forms (`forms/<step>`) that do not exist: Camunda 8.10 expe
 task to name a form, and forms are outside pad. The diagram was laid out by a script from the pad
 model and a short list of the control flow; since then it is kept in step by the two-way check.
 
-## How it lines up with the sprantic catalog
-
-pad uses the grammar of `sprantic-catalog` (`data-products.yaml`, ADR-001, -009, -014) wherever
-that grammar has a word, and adds only what the catalog does not cover:
-
-| pad | sprantic catalog |
-|---|---|
-| object | product (`asset`): owner, `status`, `key {pattern, assignedBy, example}`, `pii` per field, `retention`, `egress`, `slo`, `version {contract, effective}` |
-| port `kind api \| events \| file \| document`, `ref`, `schema`, `canonical` / `derivedFrom` | `outputPorts` (kind, ref, schema, canonical, derived) |
-| port `kind record \| paper \| physical` | — (pad: a business also keeps data in screens, binders and goods) |
-| command `roles`, `emits` | `commands[] {name, roles, event}` |
-| event `contract.payload`, `version` | `events[] {name, schema, version}` |
-| `references {field: {ref, label: live \| snapshot}}`, `summary` | the same (ADR-001) |
-| contract `promises {text, verifier}` | `promises {text, verifier}` |
-| `from` / `into` mappings, resolved against the schema | the consumer's half of the contract, `inputPorts[].expects.fields` |
-| step `uses` / `sends` / `awaits` message | `jobPorts` with `direction: read / write` / `deliver, notify` / `inbound` |
-| lineage edge | `inputPorts {from, carries}` |
-| provider `kind`, `scope` | "provider" in order-to-cash's `PROCESS-AND-DATA.md` (a system or a data product); pad adds api, business-service, human-proxy |
-| contract `interaction`, `reply`, `sla` | — (pad: a person behind a proxy answers later) |
-| external messages with contracts | — (order-to-cash: process memory, no schema) |
-| processor, `scope: out` | — (order-to-cash: an owner's subscription to another object's topic) |
-| memory | process memory |
-| case key | correlation key (BPMN = message key = workflow-object key) |
-
 ## Standards it maps onto
 
 | pad | Standard |
@@ -415,5 +390,5 @@ term for commands.
 - **Control flow.** Branches, loops, timers and compensation belong in the process model; `steps` is only the usual order.
 - **Tracking processes** (Ruecker's "track before you manage"): a process that only observes a chain of processors, and a check for chains nobody observes.
 - **Quality rules and SLOs as data**: contracts reference schemas and state promises; their bodies follow ODCS.
-- **Several models.** References may point to `<catalog>/<Asset>`, but they are not resolved or checked.
+- **Several models.** References may point to `<model>/<object>`, but they are not resolved or checked.
 - **Reuse of process parts** and their connectability.
