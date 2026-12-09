@@ -7,8 +7,8 @@
   xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
   xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
   xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:modeler="http://camunda.org/schema/modeler/1.0"
-  xmlns:pad="https://sprantic.ai/schema/pad/0.1"
-  id="Definitions_fieldService" targetNamespace="https://sprantic.ai/pad/examples/field-service"
+  xmlns:pad="https://github.com/sprantic-ai/pad-schema"
+  id="Definitions_fieldService" targetNamespace="https://github.com/sprantic-ai/pad-schema/blob/main/examples/field-service.bpmn"
   exporter="pad example layout" exporterVersion="0.2"
   modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.10.0">
   <bpmn:itemDefinition id="Item_customer" structureRef="pad:field-service#customer" />

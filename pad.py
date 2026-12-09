@@ -789,7 +789,7 @@ def views(m):
 
 BPMN_NS = {"bpmn": "http://www.omg.org/spec/BPMN/20100524/MODEL",
            "zeebe": "http://camunda.org/schema/zeebe/1.0",
-           "pad": "https://sprantic.ai/schema/pad/0.1"}
+           "pad": "https://github.com/sprantic-ai/pad-schema"}
 ACTIVITIES = ("task", "userTask", "serviceTask", "sendTask", "receiveTask", "manualTask", "scriptTask",
               "businessRuleTask", "callActivity", "subProcess")
 EVENTS = ("startEvent", "intermediateCatchEvent", "boundaryEvent")

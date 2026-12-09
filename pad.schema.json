@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://sprantic.ai/schema/pad/0.1/pad.schema.json",
+  "$id": "https://github.com/sprantic-ai/pad-schema/blob/main/pad.schema.json",
   "title": "pad — a process-and-data model",
   "description": "One model of how a business keeps its facts (objects), acts on them (processes and their steps) and derives one fact from another (processors), with the lineage between objects. The rules this schema cannot express (references across the document, one canonical port, the carrier of each lineage edge …) are listed in README.md and checked by check.py.",
   "type": "object",

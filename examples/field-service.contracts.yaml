@@ -1,7 +1,7 @@
 # The contracts of examples/field-service.yaml: JSON Schema (draft 2020-12), one $def per request,
 # response, event payload or message. The process binds to these, never to what serves them.
 $schema: https://json-schema.org/draft/2020-12/schema
-$id: https://sprantic.ai/pad/examples/field-service/contracts
+$id: https://github.com/sprantic-ai/pad-schema/blob/main/examples/field-service.contracts.yaml
 $defs:
   # ── references (the key, as it leaves the owner)
   customer-ref:
