@@ -56,6 +56,7 @@
   </bpmn:collaboration>
   <bpmn:process id="request-to-cash" name="Request to cash" isExecutable="true">
     <bpmn:documentation>Domain: Service. The service domain&#x27;s process: from the request to the work approved, closed once finance reports the invoice paid.</bpmn:documentation>
+    <bpmn:extensionElements><zeebe:versionTag value="1.1.0" /></bpmn:extensionElements>
     <bpmn:laneSet id="LaneSet_requestToCash">
       <bpmn:lane id="Lane_requestToCash_sales" name="Sales">
         <bpmn:flowNodeRef>start</bpmn:flowNodeRef>
@@ -247,6 +248,7 @@
   </bpmn:process>
   <bpmn:process id="invoice-to-cash" name="Invoice to cash" isExecutable="true">
     <bpmn:documentation>Domain: Finance. The finance domain&#x27;s process: started when a service report is approved, it ends when the invoice is paid.</bpmn:documentation>
+    <bpmn:extensionElements><zeebe:versionTag value="1.0.0" /></bpmn:extensionElements>
     <bpmn:laneSet id="LaneSet_invoiceToCash">
       <bpmn:lane id="Lane_invoiceToCash_accounting" name="Accounting">
         <bpmn:flowNodeRef>fin_start</bpmn:flowNodeRef>

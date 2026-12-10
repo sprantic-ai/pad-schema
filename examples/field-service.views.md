@@ -32,7 +32,7 @@ flowchart LR
 
 Per object: who serves it, the ports it can be reached through, and each operation's contract.
 
-### Customer · live
+### Customer · live · v1.0.0
 
 owner Sales · provider **business-service** · customer-service · key: customer number
 
@@ -52,7 +52,7 @@ kept by Parts supplier · provider **data-product** (external) · the supplier's
 Ports: feed (file, canonical)
 
 
-### Price list · live
+### Price list · live · v1.1.0
 
 owner Sales · provider **api** · erp-prices-api · key: article number
 
@@ -64,7 +64,7 @@ Ports: record (record, canonical)
 | command | update | sync | sales | price-change | — | supplier-price-sync |
 | event | changed | — | — | — | price-change | recheck-quote |
 
-### Service request · agreed
+### Service request · agreed · v1.0.0
 
 owner Sales · provider **business-service** · request-service · key: request number
 
@@ -77,7 +77,7 @@ Ports: record (record, canonical)
 | command | close | sync | sales, service-lead | request-ref | — | close |
 | event | received | — | — | — | request-ref | — |
 
-### Quote · agreed
+### Quote · agreed · v1.1.0
 
 owner Sales · provider **business-service** · quote-service · key: quote number
 
@@ -94,7 +94,7 @@ Ports: record (record, canonical), pdf (document)
 | event | sent | — | — | — | quote-ref | — |
 | event | accepted | — | — | — | quote-ref | plan-work |
 
-### Work order · agreed
+### Work order · agreed · v1.0.0
 
 owner Service lead · provider **system** · key: work-order number
 
@@ -108,7 +108,7 @@ Ports: record (record, canonical)
 | command | close | sync | service-lead, technician | work-order-ref | — | close |
 | event | planned | — | — | — | work-order-ref | do-work |
 
-### Service report · draft
+### Service report · draft · v0.2.0
 
 owner Service lead · provider **human-proxy** · key: work-order number
 
@@ -122,7 +122,7 @@ Ports: form (record, canonical), paper (paper)
 | event | submitted | — | — | — | service-report | — |
 | event | approved | — | — | — | work-order-ref | invoice |
 
-### Invoice · live
+### Invoice · live · v1.1.0
 
 owner Accounting · provider **api** · erp-invoice-api · key: invoice number
 
@@ -132,12 +132,12 @@ Ports: record (api, canonical), events (events), pdf (document)
 |---|---|---|---|---|---|---|
 | query | get | sync | — | invoice-ref | invoice | — |
 | query | open | sync | — | invoice-ref | open-item | match-payment, remind |
-| command | issue | sync | accounting | invoice-issue | invoice-ref | invoice |
+| command | issue v1.1.0 | sync | accounting | invoice-issue | invoice-ref | invoice |
 | command | mark-paid | sync | accounting | invoice-settle | — | match-payment |
 | event | issued | — | — | — | invoice | render-invoices, revenue |
 | event | paid | — | — | — | invoice | close |
 
-### Payment · agreed
+### Payment · agreed · v1.1.0
 
 owner Accounting · provider **api** · erp-payments-api · key: bank transaction id
 
@@ -148,7 +148,7 @@ Ports: record (record, canonical)
 | command | record | sync | accounting | payment-advice | — | match-payment |
 | command | release | sync | accounting | payment-advice | — | — |
 
-### Revenue report · draft
+### Revenue report · draft · v0.1.0
 
 owner Accounting · provider **data-product** · revenue-by-month · key: month
 

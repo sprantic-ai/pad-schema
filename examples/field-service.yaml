@@ -7,6 +7,7 @@
 pad: "0.1"
 id: field-service
 title: Field service — request to cash
+version: 0.4.0
 description: A customer asks for a repair; it is quoted, planned, done, reported, invoiced and paid.
 
 roles:
@@ -46,6 +47,7 @@ objects:
   customer:
     name: Customer
     status: live
+    version: 1.0.0
     domain: service
     kind: master
     owner: sales
@@ -81,6 +83,7 @@ objects:
   price-list:
     name: Price list
     status: live
+    version: 1.1.0
     domain: service
     kind: master
     description: Labour rates and part prices, maintained outside the process.
@@ -102,6 +105,7 @@ objects:
   service-request:
     name: Service request
     status: agreed
+    version: 1.0.0
     domain: service
     owner: sales
     key: { description: request number }
@@ -127,6 +131,7 @@ objects:
   quote:
     name: Quote
     status: agreed
+    version: 1.1.0
     domain: service
     owner: sales
     key: { description: quote number }
@@ -162,6 +167,7 @@ objects:
   work-order:
     name: Work order
     status: agreed
+    version: 1.0.0
     domain: service
     owner: service-lead
     key: { description: work-order number }
@@ -188,6 +194,7 @@ objects:
   service-report:
     name: Service report
     status: draft
+    version: 0.2.0
     domain: service
     owner: service-lead
     key: { description: work-order number }
@@ -219,6 +226,7 @@ objects:
   invoice:
     name: Invoice
     status: live
+    version: 1.1.0
     domain: finance
     owner: accounting
     key: { description: invoice number }
@@ -237,7 +245,7 @@ objects:
               contract: { request: "field-service.contracts.yaml#/$defs/invoice-ref", response: "field-service.contracts.yaml#/$defs/open-item" } }
     commands:
       issue:     { roles: [accounting], from: [], to: issued, emits: [issued], 
-                   contract: { request: "field-service.contracts.yaml#/$defs/invoice-issue", response: "field-service.contracts.yaml#/$defs/invoice-ref",
+                   contract: { version: 1.1.0, request: "field-service.contracts.yaml#/$defs/invoice-issue", response: "field-service.contracts.yaml#/$defs/invoice-ref",
                                promises: [{ text: "Exactly one invoice per approved service report.", verifier: todo }] } }
       mark-paid: { roles: [accounting], from: [issued], to: paid, emits: [paid], contract: { request: "field-service.contracts.yaml#/$defs/invoice-settle" } }
     events:
@@ -254,6 +262,7 @@ objects:
   payment:
     name: Payment
     status: agreed
+    version: 1.1.0
     domain: finance
     owner: accounting
     key: { description: bank transaction id }
@@ -270,6 +279,7 @@ objects:
   revenue-report:
     name: Revenue report
     status: draft
+    version: 0.1.0
     domain: finance
     kind: derived
     description: Revenue and open items per month, with its own owner and promises.
@@ -289,6 +299,7 @@ processes:
     description: "The service domain's process: from the request to the work approved, closed once finance reports the invoice paid."
     owner: service-lead
     domain: service
+    version: 1.1.0
     caseKey: { object: service-request }
     trigger: { message: repair-request, from: customer, into: { contact: contact, problem: description } }
     memory:
@@ -371,6 +382,7 @@ processes:
     description: "The finance domain's process: started when a service report is approved, it ends when the invoice is paid."
     owner: accounting
     domain: finance
+    version: 1.0.0
     caseKey: { object: invoice }
     trigger: { object: service-report, event: approved, into: [work-order-number] }
     memory:
@@ -420,6 +432,7 @@ processors:
     description: Renders the PDF of an invoice from its record and files it.
     owner: accounting
     status: live
+    version: 1.0.0
     consumes:
       - { object: invoice, event: issued }
     keeps:
@@ -428,6 +441,7 @@ processors:
     name: Revenue figures
     owner: accounting
     status: planned
+    version: 0.1.0
     consumes:
       - { object: invoice, event: issued }
     acts:

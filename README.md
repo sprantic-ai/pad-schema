@@ -175,6 +175,24 @@ half of the contract. A renamed field fails the check instead of failing in prod
 without a contract. On `stub` and `draft` objects these are only notes, and `todo` schemas are
 allowed there.
 
+### Versions
+
+The model and every element in it may carry a `version`: roles, domains, systems, externals,
+objects, processes, processors, and each contract and port. All use **Semantic Versioning 2.0**
+(`1.4.0`, `2.0.0-rc.1`), read from the side of those who use the element:
+
+| | Object, contract, port | Process, processor | Role, domain, system, external, model |
+|---|---|---|---|
+| **major** | a user breaks: a field removed or renamed, a state or command gone | a new instance behaves differently for those around it: other events, other commands | a change of responsibility or scope |
+| **minor** | something added: a field, a command, an event | a step added that changes nothing outside | something added |
+| **patch** | a correction: a description, a promise worded better | a correction | a correction |
+
+An event's version is its contract's. An object's version moves with its interface; a contract may
+also carry its own, where one operation changes on its own (the invoice's `issue` in the example).
+Before an object is agreed (`stub`, `draft`) it is `0.x`, the first agreed version is `1.0.0`;
+`pad.py check` warns where status and version disagree and notes agreed objects without a version.
+In BPMN, a process's version is its `zeebe:versionTag`.
+
 ### Step or processor?
 
 | | Step | Processor |
@@ -329,6 +347,7 @@ else of the data model is drawn:
 | memory key | process variable | **no**: properties only |
 | `from` / `into` | the element's input and output mappings (`zeebe:ioMapping`), field by field | **no**: properties only |
 | process / case key | `process`; the case key is the messages' `correlationKey` | — |
+| process `version` | the process's `zeebe:versionTag` | — |
 | provider, contract, port, system | — | **no**: the diagram never shows storage, transport or who serves |
 | processor, lineage | — | **no**: no case behind them; a lineage edge carried by a step can be derived from the task's reads and writes |
 
@@ -371,6 +390,7 @@ changed; a difference is reported, and its level says who has to act:
 | an object event correlated by something other than the case key; an external's message by no memory key | warning | the diagram |
 | `serviceTask` for a step done by a person, `userTask` for an automated one | warning | either |
 | a step not reachable from a start event | warning | the diagram |
+| a `zeebe:versionTag` other than the process's `version` | warning | the diagram |
 | order, gateways, timers, layout | — | the diagram alone decides |
 
 Errors exit with 1, so a merge or a deployment can wait until both sides agree. Lanes are joined to

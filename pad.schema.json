@@ -23,6 +23,10 @@
     "title": {
       "type": "string"
     },
+    "version": {
+      "$ref": "#/$defs/semver",
+      "description": "The model's version."
+    },
     "description": {
       "type": "string"
     },
@@ -112,6 +116,11 @@
       "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
       "description": "Lower-case kebab key, unique within its map."
     },
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$",
+      "description": "A Semantic Versioning 2.0 version (major.minor.patch, e.g. 1.4.0 or 2.0.0-rc.1). Major: a breaking change for those who use it; minor: something added; patch: a correction."
+    },
     "roleRef": {
       "$ref": "#/$defs/key",
       "description": "Key of roles."
@@ -149,6 +158,10 @@
         "name": {
           "type": "string"
         },
+        "version": {
+          "$ref": "#/$defs/semver",
+          "description": "The role's version: its responsibilities as described."
+        },
         "description": {
           "type": "string"
         }
@@ -163,6 +176,10 @@
       "properties": {
         "name": {
           "type": "string"
+        },
+        "version": {
+          "$ref": "#/$defs/semver",
+          "description": "The version of the system's description (not the software release)."
         },
         "description": {
           "type": "string"
@@ -182,6 +199,10 @@
       "properties": {
         "name": {
           "type": "string"
+        },
+        "version": {
+          "$ref": "#/$defs/semver",
+          "description": "The version of what is described of the party, e.g. its messages."
         },
         "description": {
           "type": "string"
@@ -230,6 +251,10 @@
           "default": "sync",
           "description": "sync: the answer comes with the call. async: the call is accepted and the result arrives later as 'reply' (always so when a person answers through a proxy)."
         },
+        "version": {
+          "$ref": "#/$defs/semver",
+          "description": "The contract's version. Major: a breaking change for its users."
+        },
         "request": {
           "$ref": "#/$defs/schemaRef",
           "description": "What a query or command takes."
@@ -264,13 +289,6 @@
           "items": {
             "$ref": "#/$defs/promise"
           }
-        },
-        "version": {
-          "type": [
-            "integer",
-            "string"
-          ],
-          "description": "The contract's version; a breaking change is the next version."
         }
       },
       "allOf": [
@@ -305,6 +323,10 @@
       "properties": {
         "name": {
           "type": "string"
+        },
+        "version": {
+          "$ref": "#/$defs/semver",
+          "description": "The object's version: its fields, lifecycle and interface. A major version breaks its users."
         },
         "description": {
           "type": "string"
@@ -389,26 +411,6 @@
         "slo": {
           "type": "string",
           "description": "Freshness and availability in business terms."
-        },
-        "version": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "contract",
-            "effective"
-          ],
-          "properties": {
-            "contract": {
-              "type": [
-                "integer",
-                "string"
-              ]
-            },
-            "effective": {
-              "type": "string",
-              "format": "date"
-            }
-          }
         },
         "provider": {
           "$ref": "#/$defs/provider",
@@ -643,11 +645,6 @@
         },
         "provider": {
           "$ref": "#/$defs/provider"
-        },
-        "version": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "The event's major version; a breaking change is the next."
         }
       }
     },
@@ -670,6 +667,10 @@
             "physical"
           ],
           "description": "api: request/response; events: a topic of the object's events; file: data file or export; document: a rendering for people (PDF); record: an entry in a program used through its screens; paper: printout, form, book; physical: goods, labels."
+        },
+        "version": {
+          "$ref": "#/$defs/semver",
+          "description": "The port's version, where it has its own (an API, a file format)."
         },
         "ref": {
           "type": "string",
@@ -697,12 +698,6 @@
         },
         "schema": {
           "$ref": "#/$defs/schemaRef"
-        },
-        "version": {
-          "type": [
-            "integer",
-            "string"
-          ]
         },
         "status": {
           "enum": [
@@ -759,6 +754,10 @@
       "properties": {
         "name": {
           "type": "string"
+        },
+        "version": {
+          "$ref": "#/$defs/semver",
+          "description": "The process's version; in BPMN the process's zeebe:versionTag."
         },
         "description": {
           "type": "string"
@@ -1070,6 +1069,10 @@
       "properties": {
         "name": {
           "type": "string"
+        },
+        "version": {
+          "$ref": "#/$defs/semver",
+          "description": "The processor's version."
         },
         "description": {
           "type": "string"
@@ -1409,6 +1412,10 @@
       "properties": {
         "name": {
           "type": "string"
+        },
+        "version": {
+          "$ref": "#/$defs/semver",
+          "description": "The domain's version: its scope and roles."
         },
         "description": {
           "type": "string"

@@ -281,6 +281,17 @@ def check(m, base="."):
         if o.get("party") and o["party"] not in externals:
             E(f"{w}.party: external '{o['party']}' is not in externals")
         domain(o.get("domain"), w, needed=not o.get("party"))
+        ver, st = o.get("version"), o.get("status")
+        if ver and not str(ver).split(".")[0].isdigit():
+            E(f"{w}: version '{ver}' is not semver (major.minor.patch)")
+        elif ver:
+            major = int(str(ver).split(".")[0])
+            if st in ("stub", "draft") and major >= 1:
+                W(f"{w}: version {ver} while {st} — before it is agreed an object is 0.x (semver: initial development)")
+            if st in ("agreed", "live") and major == 0:
+                W(f"{w}: version {ver} while {st} — the first agreed version is 1.0.0")
+        elif st in ("agreed", "live", "deprecated"):
+            N(f"{w}: {st} but no version")
         pv = o.get("provider") or {}
         system(pv.get("system"), f"{w}.provider")
         if o.get("party") and pv.get("scope") != "external":
@@ -674,7 +685,7 @@ def views(m):
     for ok, o in O.items():
         pv = o.get("provider") or {}
         who = f"owner {rname(o['owner'])}" if o.get("owner") else f"kept by {ename(o.get('party'))}"
-        out.append(f"### {o.get('name', ok)} · {o.get('status', 'draft')}\n")
+        out.append(f"### {o.get('name', ok)} · {o.get('status', 'draft')}{' · v' + str(o['version']) if o.get('version') else ''}\n")
         out.append(f"{who} · provider **{pv.get('kind', '—')}**{' (external)' if pv.get('scope') == 'external' else ''}"
                    f"{' · ' + pv['ref'] if pv.get('ref') else ''}"
                    f"{' · key: ' + o['key']['description'] if o.get('key') else ''}\n")
@@ -691,7 +702,8 @@ def views(m):
                     inter += f" → {c['reply']['event']}"
                 ins = short(c.get("request")) if kind != "event" else "—"
                 outs = short(c.get("response")) if kind != "event" else short(c.get("payload"))
-                rows.append(f"| {kind} | {xk}{prov} | {inter} | {', '.join(x.get('roles') or []) or '—'} | {ins} | {outs} | "
+                ver = f" v{c['version']}" if c.get("version") else ""
+                rows.append(f"| {kind} | {xk}{ver}{prov} | {inter} | {', '.join(x.get('roles') or []) or '—'} | {ins} | {outs} | "
                             f"{', '.join(dict.fromkeys(used_by.get((ok, kind, xk), []))) or '—'} |")
         if rows:
             out.append("| Kind | Operation | Interaction | Roles | Request | Response / payload | Used by |")
@@ -873,6 +885,12 @@ def check_bpmn(m, path):
         seen.add(pk)
         p = P[pk]
         w = f"{f} › {pk}"
+        vt = proc.find("bpmn:extensionElements/zeebe:versionTag", ns)
+        vt = vt.get("value") if vt is not None else None
+        if p.get("version") and vt != p["version"]:
+            W(f"{w}: zeebe:versionTag is {vt or 'missing'}, the process is version {p['version']}")
+        elif vt and not p.get("version"):
+            W(f"{w}: zeebe:versionTag {vt}, the process has no version in the model")
         STEPS = {s["id"]: s for s in p.get("steps") or []}
         nodes = {el.get("id"): el for el in proc.iter() if el.tag.startswith(f"{{{ns['bpmn']}}}") and _local(el) in ACTIVITIES + EVENTS + (
             "endEvent", "intermediateThrowEvent", "exclusiveGateway", "parallelGateway", "inclusiveGateway",
