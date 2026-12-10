@@ -1010,6 +1010,14 @@
             "event": {
               "$ref": "#/$defs/key"
             },
+            "correlate": {
+              "enum": [
+                "case",
+                "none"
+              ],
+              "default": "case",
+              "description": "case (default): the event wakes the one case it is about, found by the case key in its payload (a BPMN message). none: a broadcast; every case waiting at this point reacts (a BPMN signal). Use none for something that is not about the case but matters to it, e.g. the price list changed while quotes are open."
+            },
             "into": {
               "$ref": "#/$defs/mapping",
               "description": "Fields of the event's payload kept in memory."

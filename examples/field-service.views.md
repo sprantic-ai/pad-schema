@@ -60,7 +60,9 @@ Ports: record (record, canonical)
 
 | Kind | Operation | Interaction | Roles | Request | Response / payload | Used by |
 |---|---|---|---|---|---|---|
-| query | prices | sync | — | price-request | prices | prepare-quote, invoice |
+| query | prices | sync | — | price-request | prices | prepare-quote, recheck-quote, invoice |
+| command | update | sync | sales | price-change | — | supplier-price-sync |
+| event | changed | — | — | — | price-change | recheck-quote |
 
 ### Service request · agreed
 
@@ -83,10 +85,11 @@ Ports: record (record, canonical), pdf (document)
 
 | Kind | Operation | Interaction | Roles | Request | Response / payload | Used by |
 |---|---|---|---|---|---|---|
-| query | get | sync | — | quote-ref | quote | plan-work, invoice |
+| query | get | sync | — | quote-ref | quote | recheck-quote, plan-work, invoice |
 | command | create | sync | sales | quote-create | quote-ref | prepare-quote |
 | command | send | sync | sales | quote-ref | quote-document | prepare-quote |
 | command | accept | sync | sales | quote-decision | — | record-reply |
+| command | revise | sync | sales | quote-ref | quote-document | recheck-quote |
 | command | decline | sync | sales | quote-decision | — | record-reply |
 | event | sent | — | — | — | quote-ref | — |
 | event | accepted | — | — | — | quote-ref | plan-work |
@@ -164,6 +167,7 @@ What a step takes from outside, what it writes or sends, and what it exchanges w
 |---|---|---|---|---|---|
 | Register the request | Sales | ✉ repair-request (customer)<br>customer «master».find | customer «master».register<br>service-request.register | contact<br>problem<br>customer-number | contact<br>problem<br>customer-number<br>request-number |
 | Prepare and send the quote | Sales | service-request.get<br>price-list «master».prices<br>customer «master».get | quote.create<br>quote.send<br>✉ quote → customer | request-number<br>customer-number<br>quote-number | quote-number |
+| Re-check the quote against new prices | Sales | ⚡ price-list «master».changed<br>quote.get<br>price-list «master».prices | quote.revise<br>✉ quote → customer | quote-number | — |
 | Record the customer's reply | Sales | ✉ reply-to-quote (customer) | quote.accept<br>quote.decline | quote-number<br>customer-reply | customer-reply |
 | Plan the work | Service lead | ⚡ quote.accepted<br>quote.get | work-order.plan | quote-number | work-order-number |
 | Do the work and report it | Technician | ⚡ work-order.planned<br>work-order.get | service-report.submit<br>work-order.complete | work-order-number | — |
@@ -177,9 +181,12 @@ What a step takes from outside, what it writes or sends, and what it exchanges w
 
 ## Event mesh
 
+Steps wake the one case the event is about, unless marked *broadcast*: then every waiting case reacts.
+
 | Event | Announced by | Awaited by steps | Consumed by processors |
 |---|---|---|---|
 | customer.registered | sales | — | — |
+| price-list.changed | sales | request-to-cash/recheck-quote (broadcast) | — |
 | service-request.received | sales | — | — |
 | quote.sent | sales | — | — |
 | quote.accepted | sales | request-to-cash/plan-work | — |
@@ -193,7 +200,7 @@ What a step takes from outside, what it writes or sends, and what it exchanges w
 
 | Role | Owns objects | Does steps | Owns processes and processors |
 |---|---|---|---|
-| Sales | Customer, Price list, Service request, Quote | Register the request, Prepare and send the quote, Record the customer's reply | — |
+| Sales | Customer, Price list, Service request, Quote | Register the request, Prepare and send the quote, Re-check the quote against new prices, Record the customer's reply | — |
 | Service lead | Work order, Service report | Plan the work, Approve the report, Close the case | Request to cash |
 | Technician | — | Do the work and report it | — |
 | Accounting | Invoice, Payment, Revenue report | Invoice the work, Match the payment to the invoice, Remind while unpaid | Invoice to cash, Render invoices, Revenue figures |

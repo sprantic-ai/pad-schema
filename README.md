@@ -223,6 +223,17 @@ In the example, matching a payment records it and marks the invoice paid; if the
 be marked paid, the payment is released again (`payment.record` → `payment.release`).
 Orchestration across steps (compensating a whole process) stays in the process model.
 
+### One case or every case?
+
+An awaited event normally wakes **the one case it is about**: the event's payload carries the case
+key, and only that case reacts (`correlate: case`, the default). Some events are not about any one
+case but matter to many: the price list changed, a service was suspended. A step awaits these with
+`correlate: none`: a **broadcast**, and every case waiting at that point reacts. In the example,
+each open quote is re-checked when prices change, and the customer gets it again.
+
+A broadcast cannot tell a case who it is: what it brings must not fill the case key, and an event
+of the case object itself is always correlated by the case.
+
 ### Memory or lifecycle?
 
 If something changes an object's lifecycle, it is a **command** on that object. If only the process
@@ -311,6 +322,7 @@ else of the data model is drawn:
 | **command** (written) | `dataStoreReference` with an output association from the task, named `Object · command [state]`; `dataState` = the state the object is in afterwards | yes, directly **below** the task |
 | object | global `dataStore`; `itemDefinition.structureRef` = `pad:<model>#<object>` | through its references |
 | awaits an object's event | message catch event, message `<object>.<event>`, correlated by the case key | yes |
+| awaits an object's event with `correlate: none` | **signal** catch event, signal `<object>.<event>`: it wakes every waiting case | yes |
 | awaits / sends an external message | message catch event, or `messageFlow` from the task to the pool | yes |
 | awaits a schedule | timer event | yes |
 | the exact operations | `extensionElements`: `pad:use`, `pad:send` | properties only |
@@ -329,7 +341,7 @@ diagram does not need them, and drawing them doubled the symbols. In pad they ma
 a process can be connected to another.
 
 - A data store is **never** filled from memory: memory reaches an object only as the request of a command.
-- **Correlation**: an object's event is correlated by the case key (`request-number` in the example).
+- **Correlation**: an object's event is correlated by the case key (`request-number` in the example), unless it is awaited as a broadcast (a signal, see *One case or every case?*).
   A message from outside carries its own reference, which must already be in memory (the bank's
   payment: `invoice-number`).
 - What a message brings goes **into memory** first. Whether it changes an object is then the step's decision, made through a command.
@@ -351,8 +363,9 @@ changed; a difference is reported, and its level says who has to act:
 |---|---|---|
 | a task that is no step, a step with no task (joined by id: task id = step id) | error | either; a person decides which is right |
 | a task in the lane of another role than its step's | error | either |
-| a message that is neither `<object>.<event>` nor an external's message, or an unknown event | error | either |
+| a message that is neither `<object>.<event>` nor an external's message, a signal that is no `<object>.<event>`, or an unknown event | error | either |
 | an awaited event or message with no catching event or receive task, or a catching event nothing awaits | error | either |
+| a broadcast (`correlate: none`) caught as a message, or a case event caught as a signal | error | either: one case or every case reacts |
 | a data store that is no object; a lane that is no role; a process not in the model | error | either |
 | stores read or written, `[state]`, `pad:use`, `pad:consistency`, `zeebe:ioMapping` not as the model says | warning | the diagram: the model holds the contracts |
 | an object event correlated by something other than the case key; an external's message by no memory key | warning | the diagram |

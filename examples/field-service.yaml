@@ -90,6 +90,12 @@ objects:
     queries:
       prices: { description: "Prices for a set of articles, valid on a date.",
                 contract: { request: "field-service.contracts.yaml#/$defs/price-request", response: "field-service.contracts.yaml#/$defs/prices" } }
+    commands:
+      update: { roles: [sales], emits: [changed], description: "New prices for some articles, valid from a date.",
+                contract: { request: "field-service.contracts.yaml#/$defs/price-change" } }
+    events:
+      changed: { description: "Prices changed. Not about any one case: whoever waits on it re-checks.",
+                 contract: { payload: "field-service.contracts.yaml#/$defs/price-change" } }
     ports:
       record: { canonical: true, system: erp, kind: record }
 
@@ -140,6 +146,8 @@ objects:
       send:    { roles: [sales], from: [draft], to: sent, emits: [sent], contract: { request: "field-service.contracts.yaml#/$defs/quote-ref", response: "field-service.contracts.yaml#/$defs/quote-document" } }
       accept:  { roles: [sales], from: [sent], to: accepted, emits: [accepted], description: Records the customer's acceptance.,
                  contract: { request: "field-service.contracts.yaml#/$defs/quote-decision" } }
+      revise:  { roles: [sales], from: [sent], to: sent, emits: [sent], description: "New prices on a quote already sent; the customer gets it again.",
+                 contract: { request: "field-service.contracts.yaml#/$defs/quote-ref", response: "field-service.contracts.yaml#/$defs/quote-document" } }
       decline: { roles: [sales], from: [sent], to: declined, contract: { request: "field-service.contracts.yaml#/$defs/quote-decision" } }
     events:
       sent:     { state: sent, contract: { payload: "field-service.contracts.yaml#/$defs/quote-ref" } }
@@ -311,6 +319,15 @@ processes:
           - { object: quote, command: create, from: [request-number, customer-number], into: [quote-number] }
           - { object: quote, command: send, from: [quote-number] }
         sends: [{ message: quote, to: customer, from: [quote-number] }]
+      - id: recheck-quote
+        name: Re-check the quote against new prices
+        role: sales
+        awaits: [{ object: price-list, event: changed, correlate: none }]
+        uses:
+          - { object: quote, query: get, from: [quote-number] }
+          - { object: price-list, query: prices }
+          - { object: quote, command: revise, from: [quote-number] }
+        sends: [{ message: quote, to: customer, from: [quote-number] }]
       - id: record-reply
         name: Record the customer's reply
         role: sales
@@ -420,6 +437,8 @@ processors:
     scope: out
     party: supplier
     description: "New catalogue prices reach the price list. Run on the supplier's side; we know it happens, not how or when."
+    acts:
+      - { object: price-list, command: update }
 
 lineage:
   - { from: [service-request], to: quote, carries: scope and price, kind: decision, by: { process: request-to-cash, step: prepare-quote } }

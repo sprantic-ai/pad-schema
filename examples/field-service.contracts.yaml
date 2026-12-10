@@ -95,6 +95,10 @@ $defs:
       site: { $ref: "#/$defs/address" }
 
   # ── quote
+  price-change:
+    type: object
+    required: [articles, validFrom]
+    properties: { articles: { type: array, items: { type: string } }, validFrom: { type: string, format: date } }
   quote-create:
     type: object
     required: [requestNumber, customerNumber, lines]

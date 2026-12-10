@@ -384,9 +384,17 @@ def check(m, base="."):
                     E(f"{where}: memory '{mk}' is not in the process's memory")
             (read if give else written).update(keys_of(mapping))
 
+        case_obj = (p.get("caseKey") or {}).get("object")
+        case_mem = {k for k, v in memory.items() if (v.get("caches") or {}).get("object") == case_obj}
+
         def awaited(a, where):
             if "event" in a:
                 o, x = op(a, "event", where)
+                if a.get("correlate") == "none":
+                    if a.get("object") == case_obj:
+                        W(f"{where}: {a['object']}.{a['event']} is about the case itself — correlate by the case, not as a broadcast")
+                    for mk in set(keys_of(a.get("into"))) & case_mem:
+                        E(f"{where}: a broadcast cannot tell the case its key — '{mk}' must not come from it")
                 if x is not None and a.get("into"):
                     mapped(a["into"], contract_side(o, x, "payload", where), f"{where}.into", o, "payload")
                 for mk in keys_of(a.get("into")):
@@ -405,6 +413,8 @@ def check(m, base="."):
             mem_keys(a.get("into"), where, False)
 
         if p.get("trigger"):
+            if p["trigger"].get("correlate"):
+                N(f"{w}.trigger: correlate has no meaning on a trigger — a trigger starts a new case")
             awaited(p["trigger"], f"{w}.trigger")
         for mk, it in memory.items():
             if it.get("caches"):
@@ -732,11 +742,12 @@ def views(m):
 
     # events
     out.append("## Event mesh\n")
+    out.append("Steps wake the one case the event is about, unless marked *broadcast*: then every waiting case reacts.\n")
     out.append("| Event | Announced by | Awaited by steps | Consumed by processors |")
     out.append("|---|---|---|---|")
     for ok, o in O.items():
         for ek in o.get("events") or {}:
-            waiting = [f"{pk}/{s.get('id')}" for pk, s in steps(m)
+            waiting = [f"{pk}/{s.get('id')}{' (broadcast)' if a.get('correlate') == 'none' else ''}" for pk, s in steps(m)
                        for a in s.get("awaits") or [] if a.get("object") == ok and a.get("event") == ek]
             cons = [xk for xk, x in processors(m).items()
                     if any(a.get("object") == ok and a.get("event") == ek for a in x.get("consumes") or [])]
@@ -842,6 +853,16 @@ def check_bpmn(m, path):
         else:
             E(f"{f}: message '{name}' is neither an object's event (<object>.<event>) nor an external's message")
             messages[el.get("id")] = (None, key)
+
+    signals = {}
+    for el in root.findall("bpmn:signal", ns):
+        name = el.get("name") or ""
+        ok, _, ek = name.partition(".")
+        if ok in O and ek in (O[ok].get("events") or {}):
+            signals[el.get("id")] = ("event", ok, ek)
+        else:
+            E(f"{f}: signal '{name}' is no object's event (<object>.<event>)")
+            signals[el.get("id")] = None
 
     seen = set()
     for proc in root.findall("bpmn:process", ns):
@@ -960,13 +981,18 @@ def check_bpmn(m, path):
                     W(f"{sw}: output {tgt} ← {src} is not in the model's mappings")
 
         # awaits ↔ catching nodes; correlation
-        catches = []
+        catches = []   # (node, meaning, correlation key, "message" | "signal")
         for el in nodes.values():
             for d in el.findall("bpmn:messageEventDefinition", ns):
-                catches.append((el, messages.get(d.get("messageRef"), (None, None))))
+                catches.append((el, *messages.get(d.get("messageRef"), (None, None)), "message"))
             if _local(el) == "receiveTask" and el.get("messageRef"):
-                catches.append((el, messages.get(el.get("messageRef"), (None, None))))
-        caught = {mean for _, (mean, _) in catches if mean}
+                catches.append((el, *messages.get(el.get("messageRef"), (None, None)), "message"))
+            for d in el.findall("bpmn:signalEventDefinition", ns):
+                catches.append((el, signals.get(d.get("signalRef")), None, "signal"))
+        caught = {}
+        for _, mean, _, how in catches:
+            if mean:
+                caught.setdefault(mean, set()).add(how)
         wanted = set()
         for sid, s in STEPS.items():
             for a in s.get("awaits") or []:
@@ -977,12 +1003,17 @@ def check_bpmn(m, path):
                 else:
                     continue
                 wanted.add(mean)
+                want = "signal" if a.get("correlate") == "none" else "message"
+                name = ".".join(mean[1:])
                 if mean not in caught:
-                    E(f"{w} › {sid}: awaits {'.'.join(mean[1:])}, but no event or receive task catches it")
-        for el, (mean, key) in catches:
+                    E(f"{w} › {sid}: awaits {name}, but no event or receive task catches it")
+                elif want not in caught[mean]:
+                    E(f"{w} › {sid}: awaits {name} " + ("as a broadcast (correlate: none), but it is caught as a message, which wakes one case only"
+                                                         if want == "signal" else "for its case, but it is caught as a signal, which wakes every case"))
+        for el, mean, key, how in catches:
             if mean and mean not in wanted and not (mean[0] == "message" and (p.get("trigger") or {}).get("message") == mean[2]):
                 E(f"{w}: '{el.get('name') or el.get('id')}' catches {'.'.join(mean[1:])}, which no step awaits")
-            if _local(el) != "startEvent" and mean and case_key:
+            if how == "message" and _local(el) != "startEvent" and mean and case_key:
                 want_key = f"={camel(case_key)}"
                 if mean[0] == "message":   # an external's message correlates by its own reference, which must be in memory
                     if key is None or key.lstrip("=") not in {camel(k) for k in (p.get("memory") or {})}:

@@ -31,6 +31,7 @@
   <bpmn:dataStore id="DataStore_payment" name="Payment" itemSubjectRef="Item_payment" />
   <bpmn:itemDefinition id="Item_revenueReport" structureRef="pad:field-service#revenue-report" />
   <bpmn:dataStore id="DataStore_revenueReport" name="Revenue report" itemSubjectRef="Item_revenueReport" />
+  <bpmn:signal id="Signal_priceListChanged" name="price-list.changed" />
   <bpmn:message id="Message_RepairRequest" name="Repair request"></bpmn:message>
   <bpmn:message id="Message_ReplyToQuote" name="Reply to quote"><bpmn:extensionElements><zeebe:subscription correlationKey="=requestNumber" /></bpmn:extensionElements></bpmn:message>
   <bpmn:message id="Message_quoteAccepted" name="quote.accepted"><bpmn:extensionElements><zeebe:subscription correlationKey="=requestNumber" /></bpmn:extensionElements></bpmn:message>
@@ -46,9 +47,10 @@
     <bpmn:messageFlow id="MessageFlow_01" name="Repair request" sourceRef="Participant_customer" targetRef="start" />
     <bpmn:messageFlow id="MessageFlow_02" name="Quote" sourceRef="prepare-quote" targetRef="Participant_customer" />
     <bpmn:messageFlow id="MessageFlow_03" name="Reply to quote" sourceRef="Participant_customer" targetRef="catch-reply" />
-    <bpmn:messageFlow id="MessageFlow_04" name="Invoice" sourceRef="invoice" targetRef="Participant_customer" />
-    <bpmn:messageFlow id="MessageFlow_05" name="Payment" sourceRef="Participant_bank" targetRef="fin_catchPayment" />
-    <bpmn:messageFlow id="MessageFlow_06" name="Payment reminder" sourceRef="remind" targetRef="Participant_customer" />
+    <bpmn:messageFlow id="MessageFlow_04" name="Quote" sourceRef="recheck-quote" targetRef="Participant_customer" />
+    <bpmn:messageFlow id="MessageFlow_05" name="Invoice" sourceRef="invoice" targetRef="Participant_customer" />
+    <bpmn:messageFlow id="MessageFlow_06" name="Payment" sourceRef="Participant_bank" targetRef="fin_catchPayment" />
+    <bpmn:messageFlow id="MessageFlow_07" name="Payment reminder" sourceRef="remind" targetRef="Participant_customer" />
     <bpmn:messageFlow id="MessageFlow_handoff_1" name="Service report approved" sourceRef="approve-report" targetRef="fin_start" />
     <bpmn:messageFlow id="MessageFlow_handoff_2" name="Invoice paid" sourceRef="match-payment" targetRef="catch-paid" />
   </bpmn:collaboration>
@@ -59,7 +61,10 @@
         <bpmn:flowNodeRef>start</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>register-request</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>prepare-quote</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>evgw-reply</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>catch-reply</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>catch-prices</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>recheck-quote</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>record-reply</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>gw-accepted</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>end-declined</bpmn:flowNodeRef>
@@ -85,6 +90,9 @@
     <bpmn:dataStoreReference id="Read_prepareQuote_2" name="Customer «master» · get" dataStoreRef="DataStore_customer"></bpmn:dataStoreReference>
     <bpmn:dataStoreReference id="Write_prepareQuote_0" name="Quote · create [draft]" dataStoreRef="DataStore_quote"><bpmn:dataState id="State_Write_prepareQuote_0" name="draft" /></bpmn:dataStoreReference>
     <bpmn:dataStoreReference id="Write_prepareQuote_1" name="Quote · send [sent]" dataStoreRef="DataStore_quote"><bpmn:dataState id="State_Write_prepareQuote_1" name="sent" /></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Read_recheckQuote_0" name="Quote · get" dataStoreRef="DataStore_quote"></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Read_recheckQuote_1" name="Price list «master» · prices" dataStoreRef="DataStore_priceList"></bpmn:dataStoreReference>
+    <bpmn:dataStoreReference id="Write_recheckQuote_0" name="Quote · revise [sent]" dataStoreRef="DataStore_quote"><bpmn:dataState id="State_Write_recheckQuote_0" name="sent" /></bpmn:dataStoreReference>
     <bpmn:dataStoreReference id="Write_recordReply_0" name="Quote · accept [accepted]" dataStoreRef="DataStore_quote"><bpmn:dataState id="State_Write_recordReply_0" name="accepted" /></bpmn:dataStoreReference>
     <bpmn:dataStoreReference id="Write_recordReply_1" name="Quote · decline [declined]" dataStoreRef="DataStore_quote"><bpmn:dataState id="State_Write_recordReply_1" name="declined" /></bpmn:dataStoreReference>
     <bpmn:dataStoreReference id="Read_planWork_0" name="Quote · get" dataStoreRef="DataStore_quote"></bpmn:dataStoreReference>
@@ -121,51 +129,72 @@
       <bpmn:dataOutputAssociation id="DOA_Write_prepareQuote_0"><bpmn:targetRef>Write_prepareQuote_0</bpmn:targetRef></bpmn:dataOutputAssociation>
       <bpmn:dataOutputAssociation id="DOA_Write_prepareQuote_1"><bpmn:targetRef>Write_prepareQuote_1</bpmn:targetRef></bpmn:dataOutputAssociation>
     </bpmn:userTask>
+    <bpmn:eventBasedGateway id="evgw-reply">
+      <bpmn:incoming>Flow_03</bpmn:incoming>
+      <bpmn:incoming>Flow_07</bpmn:incoming>
+      <bpmn:outgoing>Flow_04</bpmn:outgoing>
+      <bpmn:outgoing>Flow_05</bpmn:outgoing>
+    </bpmn:eventBasedGateway>
     <bpmn:intermediateCatchEvent id="catch-reply" name="Reply to quote">
       <bpmn:extensionElements><zeebe:ioMapping><zeebe:output source="=customerReply" target="customerReply" /></zeebe:ioMapping></bpmn:extensionElements>
-      <bpmn:incoming>Flow_03</bpmn:incoming>
-      <bpmn:outgoing>Flow_04</bpmn:outgoing>
+      <bpmn:incoming>Flow_04</bpmn:incoming>
+      <bpmn:outgoing>Flow_08</bpmn:outgoing>
       <bpmn:messageEventDefinition id="Def_catchReply" messageRef="Message_ReplyToQuote" />
     </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="catch-prices" name="Price list changed">
+
+      <bpmn:incoming>Flow_05</bpmn:incoming>
+      <bpmn:outgoing>Flow_06</bpmn:outgoing>
+      <bpmn:signalEventDefinition id="Def_catchPrices" signalRef="Signal_priceListChanged" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:userTask id="recheck-quote" name="Re-check the quote against new prices">
+      <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition externalReference="forms/recheck-quote" /><zeebe:ioMapping><zeebe:input source="=quoteNumber" target="quoteNumber" /></zeebe:ioMapping><pad:use object="quote" query="get" /><pad:use object="price-list" query="prices" /><pad:use object="quote" command="revise" /><pad:send message="quote" to="customer" /></bpmn:extensionElements>
+      <bpmn:incoming>Flow_06</bpmn:incoming>
+      <bpmn:outgoing>Flow_07</bpmn:outgoing>
+      <bpmn:property id="Property_recheckQuote" name="__targetRef_placeholder" />
+      <bpmn:dataInputAssociation id="DIA_Read_recheckQuote_0"><bpmn:sourceRef>Read_recheckQuote_0</bpmn:sourceRef><bpmn:targetRef>Property_recheckQuote</bpmn:targetRef></bpmn:dataInputAssociation>
+      <bpmn:dataInputAssociation id="DIA_Read_recheckQuote_1"><bpmn:sourceRef>Read_recheckQuote_1</bpmn:sourceRef><bpmn:targetRef>Property_recheckQuote</bpmn:targetRef></bpmn:dataInputAssociation>
+      <bpmn:dataOutputAssociation id="DOA_Write_recheckQuote_0"><bpmn:targetRef>Write_recheckQuote_0</bpmn:targetRef></bpmn:dataOutputAssociation>
+    </bpmn:userTask>
     <bpmn:userTask id="record-reply" name="Record the customer&#x27;s reply">
       <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition externalReference="forms/record-reply" /><zeebe:ioMapping><zeebe:input source="=quoteNumber" target="quoteNumber" /><zeebe:input source="=customerReply" target="reply" /></zeebe:ioMapping><pad:use object="quote" command="accept" /><pad:use object="quote" command="decline" /></bpmn:extensionElements>
-      <bpmn:incoming>Flow_04</bpmn:incoming>
-      <bpmn:outgoing>Flow_05</bpmn:outgoing>
+      <bpmn:incoming>Flow_08</bpmn:incoming>
+      <bpmn:outgoing>Flow_09</bpmn:outgoing>
       <bpmn:dataOutputAssociation id="DOA_Write_recordReply_0"><bpmn:targetRef>Write_recordReply_0</bpmn:targetRef></bpmn:dataOutputAssociation>
       <bpmn:dataOutputAssociation id="DOA_Write_recordReply_1"><bpmn:targetRef>Write_recordReply_1</bpmn:targetRef></bpmn:dataOutputAssociation>
     </bpmn:userTask>
-    <bpmn:exclusiveGateway id="gw-accepted" name="Accepted?" default="Flow_06">
-      <bpmn:incoming>Flow_05</bpmn:incoming>
-      <bpmn:outgoing>Flow_06</bpmn:outgoing>
-      <bpmn:outgoing>Flow_07</bpmn:outgoing>
+    <bpmn:exclusiveGateway id="gw-accepted" name="Accepted?" default="Flow_10">
+      <bpmn:incoming>Flow_09</bpmn:incoming>
+      <bpmn:outgoing>Flow_10</bpmn:outgoing>
+      <bpmn:outgoing>Flow_11</bpmn:outgoing>
     </bpmn:exclusiveGateway>
     <bpmn:endEvent id="end-declined" name="Quote declined">
-      <bpmn:incoming>Flow_06</bpmn:incoming>
+      <bpmn:incoming>Flow_10</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:intermediateCatchEvent id="catch-quote-accepted" name="Quote accepted">
 
-      <bpmn:incoming>Flow_07</bpmn:incoming>
-      <bpmn:outgoing>Flow_08</bpmn:outgoing>
+      <bpmn:incoming>Flow_11</bpmn:incoming>
+      <bpmn:outgoing>Flow_12</bpmn:outgoing>
       <bpmn:messageEventDefinition id="Def_catchQuoteAccepted" messageRef="Message_quoteAccepted" />
     </bpmn:intermediateCatchEvent>
     <bpmn:userTask id="plan-work" name="Plan the work">
       <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition externalReference="forms/plan-work" /><zeebe:ioMapping><zeebe:input source="=quoteNumber" target="quoteNumber" /><zeebe:output source="=workOrderNumber" target="workOrderNumber" /></zeebe:ioMapping><pad:use object="quote" query="get" /><pad:use object="work-order" command="plan" /></bpmn:extensionElements>
-      <bpmn:incoming>Flow_08</bpmn:incoming>
-      <bpmn:outgoing>Flow_09</bpmn:outgoing>
+      <bpmn:incoming>Flow_12</bpmn:incoming>
+      <bpmn:outgoing>Flow_13</bpmn:outgoing>
       <bpmn:property id="Property_planWork" name="__targetRef_placeholder" />
       <bpmn:dataInputAssociation id="DIA_Read_planWork_0"><bpmn:sourceRef>Read_planWork_0</bpmn:sourceRef><bpmn:targetRef>Property_planWork</bpmn:targetRef></bpmn:dataInputAssociation>
       <bpmn:dataOutputAssociation id="DOA_Write_planWork_0"><bpmn:targetRef>Write_planWork_0</bpmn:targetRef></bpmn:dataOutputAssociation>
     </bpmn:userTask>
     <bpmn:intermediateCatchEvent id="catch-planned" name="Work order planned">
 
-      <bpmn:incoming>Flow_09</bpmn:incoming>
-      <bpmn:outgoing>Flow_10</bpmn:outgoing>
+      <bpmn:incoming>Flow_13</bpmn:incoming>
+      <bpmn:outgoing>Flow_14</bpmn:outgoing>
       <bpmn:messageEventDefinition id="Def_catchPlanned" messageRef="Message_workOrderPlanned" />
     </bpmn:intermediateCatchEvent>
     <bpmn:userTask id="do-work" name="Do the work and report it">
       <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition externalReference="forms/do-work" /><zeebe:ioMapping><zeebe:input source="=workOrderNumber" target="workOrderNumber" /></zeebe:ioMapping><pad:use object="work-order" query="get" /><pad:use object="service-report" command="submit" /><pad:use object="work-order" command="complete" /><pad:consistency mode="retried" /></bpmn:extensionElements>
-      <bpmn:incoming>Flow_10</bpmn:incoming>
-      <bpmn:outgoing>Flow_11</bpmn:outgoing>
+      <bpmn:incoming>Flow_14</bpmn:incoming>
+      <bpmn:outgoing>Flow_15</bpmn:outgoing>
       <bpmn:property id="Property_doWork" name="__targetRef_placeholder" />
       <bpmn:dataInputAssociation id="DIA_Read_doWork_0"><bpmn:sourceRef>Read_doWork_0</bpmn:sourceRef><bpmn:targetRef>Property_doWork</bpmn:targetRef></bpmn:dataInputAssociation>
       <bpmn:dataOutputAssociation id="DOA_Write_doWork_0"><bpmn:targetRef>Write_doWork_0</bpmn:targetRef></bpmn:dataOutputAssociation>
@@ -173,44 +202,48 @@
     </bpmn:userTask>
     <bpmn:userTask id="approve-report" name="Approve the report">
       <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition externalReference="forms/approve-report" /><zeebe:ioMapping><zeebe:input source="=workOrderNumber" target="workOrderNumber" /></zeebe:ioMapping><pad:use object="service-report" query="get" /><pad:use object="service-report" command="approve" /></bpmn:extensionElements>
-      <bpmn:incoming>Flow_11</bpmn:incoming>
-      <bpmn:outgoing>Flow_12</bpmn:outgoing>
+      <bpmn:incoming>Flow_15</bpmn:incoming>
+      <bpmn:outgoing>Flow_16</bpmn:outgoing>
       <bpmn:property id="Property_approveReport" name="__targetRef_placeholder" />
       <bpmn:dataInputAssociation id="DIA_Read_approveReport_0"><bpmn:sourceRef>Read_approveReport_0</bpmn:sourceRef><bpmn:targetRef>Property_approveReport</bpmn:targetRef></bpmn:dataInputAssociation>
       <bpmn:dataOutputAssociation id="DOA_Write_approveReport_0"><bpmn:targetRef>Write_approveReport_0</bpmn:targetRef></bpmn:dataOutputAssociation>
     </bpmn:userTask>
     <bpmn:intermediateCatchEvent id="catch-paid" name="Invoice paid">
 
-      <bpmn:incoming>Flow_12</bpmn:incoming>
-      <bpmn:outgoing>Flow_13</bpmn:outgoing>
+      <bpmn:incoming>Flow_16</bpmn:incoming>
+      <bpmn:outgoing>Flow_17</bpmn:outgoing>
       <bpmn:messageEventDefinition id="Def_catchPaid" messageRef="Message_invoicePaid" />
     </bpmn:intermediateCatchEvent>
     <bpmn:userTask id="close" name="Close the case">
       <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition externalReference="forms/close" /><zeebe:ioMapping><zeebe:input source="=workOrderNumber" target="workOrderNumber" /><zeebe:input source="=requestNumber" target="requestNumber" /></zeebe:ioMapping><pad:use object="work-order" command="close" /><pad:use object="service-request" command="close" /><pad:consistency mode="retried" /></bpmn:extensionElements>
-      <bpmn:incoming>Flow_13</bpmn:incoming>
-      <bpmn:outgoing>Flow_14</bpmn:outgoing>
+      <bpmn:incoming>Flow_17</bpmn:incoming>
+      <bpmn:outgoing>Flow_18</bpmn:outgoing>
       <bpmn:dataOutputAssociation id="DOA_Write_close_0"><bpmn:targetRef>Write_close_0</bpmn:targetRef></bpmn:dataOutputAssociation>
       <bpmn:dataOutputAssociation id="DOA_Write_close_1"><bpmn:targetRef>Write_close_1</bpmn:targetRef></bpmn:dataOutputAssociation>
     </bpmn:userTask>
     <bpmn:endEvent id="end-closed" name="Case closed">
-      <bpmn:incoming>Flow_14</bpmn:incoming>
+      <bpmn:incoming>Flow_18</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:sequenceFlow id="Flow_01" sourceRef="start" targetRef="register-request"></bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="Flow_02" sourceRef="register-request" targetRef="prepare-quote"></bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_03" sourceRef="prepare-quote" targetRef="catch-reply"></bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_04" sourceRef="catch-reply" targetRef="record-reply"></bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_05" sourceRef="record-reply" targetRef="gw-accepted"></bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_06" name="declined" sourceRef="gw-accepted" targetRef="end-declined"></bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_07" name="accepted" sourceRef="gw-accepted" targetRef="catch-quote-accepted">
+    <bpmn:sequenceFlow id="Flow_03" sourceRef="prepare-quote" targetRef="evgw-reply"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_04" sourceRef="evgw-reply" targetRef="catch-reply"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_05" sourceRef="evgw-reply" targetRef="catch-prices"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_06" sourceRef="catch-prices" targetRef="recheck-quote"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_07" sourceRef="recheck-quote" targetRef="evgw-reply"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_08" sourceRef="catch-reply" targetRef="record-reply"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_09" sourceRef="record-reply" targetRef="gw-accepted"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_10" name="declined" sourceRef="gw-accepted" targetRef="end-declined"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_11" name="accepted" sourceRef="gw-accepted" targetRef="catch-quote-accepted">
       <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=customerReply.answer = &quot;accepted&quot;</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_08" sourceRef="catch-quote-accepted" targetRef="plan-work"></bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_09" sourceRef="plan-work" targetRef="catch-planned"></bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_10" sourceRef="catch-planned" targetRef="do-work"></bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_11" sourceRef="do-work" targetRef="approve-report"></bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_12" sourceRef="approve-report" targetRef="catch-paid"></bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_13" sourceRef="catch-paid" targetRef="close"></bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_14" sourceRef="close" targetRef="end-closed"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_12" sourceRef="catch-quote-accepted" targetRef="plan-work"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_13" sourceRef="plan-work" targetRef="catch-planned"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_14" sourceRef="catch-planned" targetRef="do-work"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_15" sourceRef="do-work" targetRef="approve-report"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_16" sourceRef="approve-report" targetRef="catch-paid"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_17" sourceRef="catch-paid" targetRef="close"></bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_18" sourceRef="close" targetRef="end-closed"></bpmn:sequenceFlow>
   </bpmn:process>
   <bpmn:process id="invoice-to-cash" name="Invoice to cash" isExecutable="true">
     <bpmn:documentation>Domain: Finance. The finance domain&#x27;s process: started when a service report is approved, it ends when the invoice is paid.</bpmn:documentation>
@@ -303,127 +336,141 @@
   </bpmn:process>
   <bpmndi:BPMNDiagram id="Diagram_1">
     <bpmndi:BPMNPlane id="Plane_1" bpmnElement="Collaboration_fieldService">
-      <bpmndi:BPMNShape id="Participant_customer_di" bpmnElement="Participant_customer" isHorizontal="true"><dc:Bounds x="160" y="0" width="3080" height="60" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Participant_requestToCash_di" bpmnElement="Participant_requestToCash" isHorizontal="true" isExpanded="true"><dc:Bounds x="160" y="130" width="2485" height="990" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Participant_invoiceToCash_di" bpmnElement="Participant_invoiceToCash" isHorizontal="true" isExpanded="true"><dc:Bounds x="1945" y="1190" width="1295" height="660" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Participant_bank_di" bpmnElement="Participant_bank" isHorizontal="true"><dc:Bounds x="160" y="1920" width="3080" height="60" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Lane_requestToCash_sales_di" bpmnElement="Lane_requestToCash_sales" isHorizontal="true"><dc:Bounds x="190" y="130" width="2455" height="330" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Lane_requestToCash_serviceLead_di" bpmnElement="Lane_requestToCash_serviceLead" isHorizontal="true"><dc:Bounds x="190" y="460" width="2455" height="330" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Lane_requestToCash_technician_di" bpmnElement="Lane_requestToCash_technician" isHorizontal="true"><dc:Bounds x="190" y="790" width="2455" height="330" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Lane_invoiceToCash_accounting_di" bpmnElement="Lane_invoiceToCash_accounting" isHorizontal="true"><dc:Bounds x="1975" y="1190" width="1265" height="660" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="start_di" bpmnElement="start"><dc:Bounds x="272" y="262" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="register-request_di" bpmnElement="register-request"><dc:Bounds x="405" y="240" width="110" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="prepare-quote_di" bpmnElement="prepare-quote"><dc:Bounds x="672" y="240" width="110" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="catch-reply_di" bpmnElement="catch-reply"><dc:Bounds x="927" y="262" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="record-reply_di" bpmnElement="record-reply"><dc:Bounds x="1060" y="240" width="110" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="gw-accepted_di" bpmnElement="gw-accepted" isMarkerVisible="true"><dc:Bounds x="1260" y="255" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="end-declined_di" bpmnElement="end-declined"><dc:Bounds x="1387" y="262" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="catch-quote-accepted_di" bpmnElement="catch-quote-accepted"><dc:Bounds x="1387" y="592" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="plan-work_di" bpmnElement="plan-work"><dc:Bounds x="1500" y="570" width="110" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="catch-planned_di" bpmnElement="catch-planned"><dc:Bounds x="1687" y="922" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="do-work_di" bpmnElement="do-work"><dc:Bounds x="1820" y="900" width="110" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="approve-report_di" bpmnElement="approve-report"><dc:Bounds x="2020" y="570" width="110" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="catch-paid_di" bpmnElement="catch-paid"><dc:Bounds x="2207" y="592" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="close_di" bpmnElement="close"><dc:Bounds x="2340" y="570" width="110" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="end-closed_di" bpmnElement="end-closed"><dc:Bounds x="2547" y="592" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="fin_start_di" bpmnElement="fin_start"><dc:Bounds x="2057" y="1652" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="invoice_di" bpmnElement="invoice"><dc:Bounds x="2332" y="1630" width="110" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="fin_evgw_di" bpmnElement="fin_evgw"><dc:Bounds x="2675" y="1645" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="fin_catchPayment_di" bpmnElement="fin_catchPayment"><dc:Bounds x="2802" y="1652" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="fin_timer_di" bpmnElement="fin_timer"><dc:Bounds x="2802" y="1322" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="match-payment_di" bpmnElement="match-payment"><dc:Bounds x="2935" y="1630" width="110" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="remind_di" bpmnElement="remind"><dc:Bounds x="2935" y="1300" width="110" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="fin_endPaid_di" bpmnElement="fin_endPaid"><dc:Bounds x="3142" y="1652" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Read_registerRequest_0_di" bpmnElement="Read_registerRequest_0"><dc:Bounds x="435" y="145" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Write_registerRequest_0_di" bpmnElement="Write_registerRequest_0"><dc:Bounds x="388" y="365" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Write_registerRequest_1_di" bpmnElement="Write_registerRequest_1"><dc:Bounds x="482" y="365" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Read_prepareQuote_0_di" bpmnElement="Read_prepareQuote_0"><dc:Bounds x="608" y="145" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Read_prepareQuote_1_di" bpmnElement="Read_prepareQuote_1"><dc:Bounds x="702" y="145" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Read_prepareQuote_2_di" bpmnElement="Read_prepareQuote_2"><dc:Bounds x="798" y="145" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Write_prepareQuote_0_di" bpmnElement="Write_prepareQuote_0"><dc:Bounds x="655" y="365" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Write_prepareQuote_1_di" bpmnElement="Write_prepareQuote_1"><dc:Bounds x="750" y="365" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Write_recordReply_0_di" bpmnElement="Write_recordReply_0"><dc:Bounds x="1042" y="365" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Write_recordReply_1_di" bpmnElement="Write_recordReply_1"><dc:Bounds x="1138" y="365" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Read_planWork_0_di" bpmnElement="Read_planWork_0"><dc:Bounds x="1530" y="475" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Write_planWork_0_di" bpmnElement="Write_planWork_0"><dc:Bounds x="1530" y="695" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Read_doWork_0_di" bpmnElement="Read_doWork_0"><dc:Bounds x="1850" y="805" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Write_doWork_0_di" bpmnElement="Write_doWork_0"><dc:Bounds x="1802" y="1025" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Write_doWork_1_di" bpmnElement="Write_doWork_1"><dc:Bounds x="1898" y="1025" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Read_approveReport_0_di" bpmnElement="Read_approveReport_0"><dc:Bounds x="2050" y="475" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Write_approveReport_0_di" bpmnElement="Write_approveReport_0"><dc:Bounds x="2050" y="695" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Write_close_0_di" bpmnElement="Write_close_0"><dc:Bounds x="2322" y="695" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Write_close_1_di" bpmnElement="Write_close_1"><dc:Bounds x="2418" y="695" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Read_invoice_0_di" bpmnElement="Read_invoice_0"><dc:Bounds x="2172" y="1535" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Read_invoice_1_di" bpmnElement="Read_invoice_1"><dc:Bounds x="2268" y="1535" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Read_invoice_2_di" bpmnElement="Read_invoice_2"><dc:Bounds x="2362" y="1535" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Read_invoice_3_di" bpmnElement="Read_invoice_3"><dc:Bounds x="2458" y="1535" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Read_invoice_4_di" bpmnElement="Read_invoice_4"><dc:Bounds x="2552" y="1535" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Write_invoice_0_di" bpmnElement="Write_invoice_0"><dc:Bounds x="2362" y="1755" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Read_matchPayment_0_di" bpmnElement="Read_matchPayment_0"><dc:Bounds x="2965" y="1535" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Write_matchPayment_0_di" bpmnElement="Write_matchPayment_0"><dc:Bounds x="2918" y="1755" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Write_matchPayment_1_di" bpmnElement="Write_matchPayment_1"><dc:Bounds x="3012" y="1755" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Read_remind_0_di" bpmnElement="Read_remind_0"><dc:Bounds x="2918" y="1205" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Read_remind_1_di" bpmnElement="Read_remind_1"><dc:Bounds x="3012" y="1205" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNEdge id="Flow_01_di" bpmnElement="Flow_01"><di:waypoint x="308" y="280" /><di:waypoint x="405" y="280" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_02_di" bpmnElement="Flow_02"><di:waypoint x="515" y="280" /><di:waypoint x="672" y="280" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_03_di" bpmnElement="Flow_03"><di:waypoint x="782" y="280" /><di:waypoint x="927" y="280" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_04_di" bpmnElement="Flow_04"><di:waypoint x="963" y="280" /><di:waypoint x="1060" y="280" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_05_di" bpmnElement="Flow_05"><di:waypoint x="1170" y="280" /><di:waypoint x="1260" y="280" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_06_di" bpmnElement="Flow_06"><di:waypoint x="1310" y="280" /><di:waypoint x="1387" y="280" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_07_di" bpmnElement="Flow_07"><di:waypoint x="1285" y="305" /><di:waypoint x="1285" y="610" /><di:waypoint x="1387" y="610" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_08_di" bpmnElement="Flow_08"><di:waypoint x="1423" y="610" /><di:waypoint x="1500" y="610" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_09_di" bpmnElement="Flow_09"><di:waypoint x="1610" y="610" /><di:waypoint x="1648" y="610" /><di:waypoint x="1648" y="940" /><di:waypoint x="1687" y="940" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_10_di" bpmnElement="Flow_10"><di:waypoint x="1723" y="940" /><di:waypoint x="1820" y="940" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_11_di" bpmnElement="Flow_11"><di:waypoint x="1930" y="940" /><di:waypoint x="1975" y="940" /><di:waypoint x="1975" y="610" /><di:waypoint x="2020" y="610" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_12_di" bpmnElement="Flow_12"><di:waypoint x="2130" y="610" /><di:waypoint x="2207" y="610" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_13_di" bpmnElement="Flow_13"><di:waypoint x="2243" y="610" /><di:waypoint x="2340" y="610" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_14_di" bpmnElement="Flow_14"><di:waypoint x="2450" y="610" /><di:waypoint x="2547" y="610" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Fin_Flow_01_di" bpmnElement="Fin_Flow_01"><di:waypoint x="2093" y="1670" /><di:waypoint x="2332" y="1670" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Fin_Flow_02_di" bpmnElement="Fin_Flow_02"><di:waypoint x="2442" y="1670" /><di:waypoint x="2675" y="1670" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Fin_Flow_03_di" bpmnElement="Fin_Flow_03"><di:waypoint x="2725" y="1670" /><di:waypoint x="2802" y="1670" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Fin_Flow_04_di" bpmnElement="Fin_Flow_04"><di:waypoint x="2700" y="1645" /><di:waypoint x="2700" y="1340" /><di:waypoint x="2802" y="1340" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Fin_Flow_05_di" bpmnElement="Fin_Flow_05"><di:waypoint x="2838" y="1340" /><di:waypoint x="2935" y="1340" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Fin_Flow_06_di" bpmnElement="Fin_Flow_06"><di:waypoint x="2990" y="1300" /><di:waypoint x="2990" y="1270" /><di:waypoint x="2700" y="1270" /><di:waypoint x="2700" y="1645" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Fin_Flow_07_di" bpmnElement="Fin_Flow_07"><di:waypoint x="2838" y="1670" /><di:waypoint x="2935" y="1670" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Fin_Flow_08_di" bpmnElement="Fin_Flow_08"><di:waypoint x="3045" y="1670" /><di:waypoint x="3142" y="1670" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DIA_Read_registerRequest_0_di" bpmnElement="DIA_Read_registerRequest_0"><di:waypoint x="460" y="195" /><di:waypoint x="460" y="240" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DOA_Write_registerRequest_0_di" bpmnElement="DOA_Write_registerRequest_0"><di:waypoint x="460" y="320" /><di:waypoint x="412" y="365" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DOA_Write_registerRequest_1_di" bpmnElement="DOA_Write_registerRequest_1"><di:waypoint x="460" y="320" /><di:waypoint x="508" y="365" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DIA_Read_prepareQuote_0_di" bpmnElement="DIA_Read_prepareQuote_0"><di:waypoint x="632" y="195" /><di:waypoint x="728" y="240" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DIA_Read_prepareQuote_1_di" bpmnElement="DIA_Read_prepareQuote_1"><di:waypoint x="728" y="195" /><di:waypoint x="728" y="240" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DIA_Read_prepareQuote_2_di" bpmnElement="DIA_Read_prepareQuote_2"><di:waypoint x="822" y="195" /><di:waypoint x="728" y="240" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DOA_Write_prepareQuote_0_di" bpmnElement="DOA_Write_prepareQuote_0"><di:waypoint x="728" y="320" /><di:waypoint x="680" y="365" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DOA_Write_prepareQuote_1_di" bpmnElement="DOA_Write_prepareQuote_1"><di:waypoint x="728" y="320" /><di:waypoint x="775" y="365" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DOA_Write_recordReply_0_di" bpmnElement="DOA_Write_recordReply_0"><di:waypoint x="1115" y="320" /><di:waypoint x="1068" y="365" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DOA_Write_recordReply_1_di" bpmnElement="DOA_Write_recordReply_1"><di:waypoint x="1115" y="320" /><di:waypoint x="1162" y="365" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DIA_Read_planWork_0_di" bpmnElement="DIA_Read_planWork_0"><di:waypoint x="1555" y="525" /><di:waypoint x="1555" y="570" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DOA_Write_planWork_0_di" bpmnElement="DOA_Write_planWork_0"><di:waypoint x="1555" y="650" /><di:waypoint x="1555" y="695" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DIA_Read_doWork_0_di" bpmnElement="DIA_Read_doWork_0"><di:waypoint x="1875" y="855" /><di:waypoint x="1875" y="900" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DOA_Write_doWork_0_di" bpmnElement="DOA_Write_doWork_0"><di:waypoint x="1875" y="980" /><di:waypoint x="1828" y="1025" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DOA_Write_doWork_1_di" bpmnElement="DOA_Write_doWork_1"><di:waypoint x="1875" y="980" /><di:waypoint x="1922" y="1025" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DIA_Read_approveReport_0_di" bpmnElement="DIA_Read_approveReport_0"><di:waypoint x="2075" y="525" /><di:waypoint x="2075" y="570" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DOA_Write_approveReport_0_di" bpmnElement="DOA_Write_approveReport_0"><di:waypoint x="2075" y="650" /><di:waypoint x="2075" y="695" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DOA_Write_close_0_di" bpmnElement="DOA_Write_close_0"><di:waypoint x="2395" y="650" /><di:waypoint x="2348" y="695" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DOA_Write_close_1_di" bpmnElement="DOA_Write_close_1"><di:waypoint x="2395" y="650" /><di:waypoint x="2442" y="695" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DIA_Read_invoice_0_di" bpmnElement="DIA_Read_invoice_0"><di:waypoint x="2198" y="1585" /><di:waypoint x="2388" y="1630" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DIA_Read_invoice_1_di" bpmnElement="DIA_Read_invoice_1"><di:waypoint x="2292" y="1585" /><di:waypoint x="2388" y="1630" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DIA_Read_invoice_2_di" bpmnElement="DIA_Read_invoice_2"><di:waypoint x="2388" y="1585" /><di:waypoint x="2388" y="1630" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DIA_Read_invoice_3_di" bpmnElement="DIA_Read_invoice_3"><di:waypoint x="2482" y="1585" /><di:waypoint x="2388" y="1630" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DIA_Read_invoice_4_di" bpmnElement="DIA_Read_invoice_4"><di:waypoint x="2578" y="1585" /><di:waypoint x="2388" y="1630" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DOA_Write_invoice_0_di" bpmnElement="DOA_Write_invoice_0"><di:waypoint x="2388" y="1710" /><di:waypoint x="2388" y="1755" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DIA_Read_matchPayment_0_di" bpmnElement="DIA_Read_matchPayment_0"><di:waypoint x="2990" y="1585" /><di:waypoint x="2990" y="1630" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DOA_Write_matchPayment_0_di" bpmnElement="DOA_Write_matchPayment_0"><di:waypoint x="2990" y="1710" /><di:waypoint x="2942" y="1755" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DOA_Write_matchPayment_1_di" bpmnElement="DOA_Write_matchPayment_1"><di:waypoint x="2990" y="1710" /><di:waypoint x="3038" y="1755" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DIA_Read_remind_0_di" bpmnElement="DIA_Read_remind_0"><di:waypoint x="2942" y="1255" /><di:waypoint x="2990" y="1300" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="DIA_Read_remind_1_di" bpmnElement="DIA_Read_remind_1"><di:waypoint x="3038" y="1255" /><di:waypoint x="2990" y="1300" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="MessageFlow_01_di" bpmnElement="MessageFlow_01"><di:waypoint x="280" y="60" /><di:waypoint x="280" y="262" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="MessageFlow_02_di" bpmnElement="MessageFlow_02"><di:waypoint x="774" y="240" /><di:waypoint x="774" y="60" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="MessageFlow_03_di" bpmnElement="MessageFlow_03"><di:waypoint x="935" y="60" /><di:waypoint x="935" y="262" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="MessageFlow_04_di" bpmnElement="MessageFlow_04"><di:waypoint x="2434" y="1630" /><di:waypoint x="2434" y="60" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="MessageFlow_05_di" bpmnElement="MessageFlow_05"><di:waypoint x="2810" y="1920" /><di:waypoint x="2810" y="1688" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="MessageFlow_06_di" bpmnElement="MessageFlow_06"><di:waypoint x="3037" y="1300" /><di:waypoint x="3037" y="60" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="MessageFlow_handoff_1_di" bpmnElement="MessageFlow_handoff_1"><di:waypoint x="2075" y="650" /><di:waypoint x="2075" y="1652" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="MessageFlow_handoff_2_di" bpmnElement="MessageFlow_handoff_2"><di:waypoint x="3045" y="1645" /><di:waypoint x="3075" y="1645" /><di:waypoint x="3075" y="1155" /><di:waypoint x="2225" y="1155" /><di:waypoint x="2225" y="628" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Participant_customer_di" bpmnElement="Participant_customer" isHorizontal="true"><dc:Bounds x="160" y="0" width="3300" height="60" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_requestToCash_di" bpmnElement="Participant_requestToCash" isHorizontal="true" isExpanded="true"><dc:Bounds x="160" y="130" width="2705" height="1320" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_invoiceToCash_di" bpmnElement="Participant_invoiceToCash" isHorizontal="true" isExpanded="true"><dc:Bounds x="2165" y="1520" width="1295" height="660" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_bank_di" bpmnElement="Participant_bank" isHorizontal="true"><dc:Bounds x="160" y="2250" width="3300" height="60" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_requestToCash_sales_di" bpmnElement="Lane_requestToCash_sales" isHorizontal="true"><dc:Bounds x="190" y="130" width="2675" height="660" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_requestToCash_serviceLead_di" bpmnElement="Lane_requestToCash_serviceLead" isHorizontal="true"><dc:Bounds x="190" y="790" width="2675" height="330" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_requestToCash_technician_di" bpmnElement="Lane_requestToCash_technician" isHorizontal="true"><dc:Bounds x="190" y="1120" width="2675" height="330" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_invoiceToCash_accounting_di" bpmnElement="Lane_invoiceToCash_accounting" isHorizontal="true"><dc:Bounds x="2195" y="1520" width="1265" height="660" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_di" bpmnElement="start"><dc:Bounds x="272" y="592" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="register-request_di" bpmnElement="register-request"><dc:Bounds x="405" y="570" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="prepare-quote_di" bpmnElement="prepare-quote"><dc:Bounds x="672" y="570" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="evgw-reply_di" bpmnElement="evgw-reply"><dc:Bounds x="920" y="585" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="catch-reply_di" bpmnElement="catch-reply"><dc:Bounds x="1047" y="592" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="catch-prices_di" bpmnElement="catch-prices"><dc:Bounds x="1217" y="262" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="recheck-quote_di" bpmnElement="recheck-quote"><dc:Bounds x="1400" y="240" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="record-reply_di" bpmnElement="record-reply"><dc:Bounds x="1180" y="570" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw-accepted_di" bpmnElement="gw-accepted" isMarkerVisible="true"><dc:Bounds x="1430" y="585" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end-declined_di" bpmnElement="end-declined"><dc:Bounds x="1607" y="592" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="catch-quote-accepted_di" bpmnElement="catch-quote-accepted"><dc:Bounds x="1607" y="922" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="plan-work_di" bpmnElement="plan-work"><dc:Bounds x="1720" y="900" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="catch-planned_di" bpmnElement="catch-planned"><dc:Bounds x="1907" y="1252" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="do-work_di" bpmnElement="do-work"><dc:Bounds x="2040" y="1230" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="approve-report_di" bpmnElement="approve-report"><dc:Bounds x="2240" y="900" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="catch-paid_di" bpmnElement="catch-paid"><dc:Bounds x="2427" y="922" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="close_di" bpmnElement="close"><dc:Bounds x="2560" y="900" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end-closed_di" bpmnElement="end-closed"><dc:Bounds x="2767" y="922" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fin_start_di" bpmnElement="fin_start"><dc:Bounds x="2277" y="1982" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="invoice_di" bpmnElement="invoice"><dc:Bounds x="2552" y="1960" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fin_evgw_di" bpmnElement="fin_evgw"><dc:Bounds x="2895" y="1975" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fin_catchPayment_di" bpmnElement="fin_catchPayment"><dc:Bounds x="3022" y="1982" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fin_timer_di" bpmnElement="fin_timer"><dc:Bounds x="3022" y="1652" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="match-payment_di" bpmnElement="match-payment"><dc:Bounds x="3155" y="1960" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="remind_di" bpmnElement="remind"><dc:Bounds x="3155" y="1630" width="110" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="fin_endPaid_di" bpmnElement="fin_endPaid"><dc:Bounds x="3362" y="1982" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_registerRequest_0_di" bpmnElement="Read_registerRequest_0"><dc:Bounds x="435" y="475" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_registerRequest_0_di" bpmnElement="Write_registerRequest_0"><dc:Bounds x="388" y="695" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_registerRequest_1_di" bpmnElement="Write_registerRequest_1"><dc:Bounds x="482" y="695" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_prepareQuote_0_di" bpmnElement="Read_prepareQuote_0"><dc:Bounds x="608" y="475" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_prepareQuote_1_di" bpmnElement="Read_prepareQuote_1"><dc:Bounds x="702" y="475" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_prepareQuote_2_di" bpmnElement="Read_prepareQuote_2"><dc:Bounds x="798" y="475" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_prepareQuote_0_di" bpmnElement="Write_prepareQuote_0"><dc:Bounds x="655" y="695" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_prepareQuote_1_di" bpmnElement="Write_prepareQuote_1"><dc:Bounds x="750" y="695" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_recheckQuote_0_di" bpmnElement="Read_recheckQuote_0"><dc:Bounds x="1382" y="145" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_recheckQuote_1_di" bpmnElement="Read_recheckQuote_1"><dc:Bounds x="1478" y="145" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_recheckQuote_0_di" bpmnElement="Write_recheckQuote_0"><dc:Bounds x="1430" y="365" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_recordReply_0_di" bpmnElement="Write_recordReply_0"><dc:Bounds x="1162" y="695" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_recordReply_1_di" bpmnElement="Write_recordReply_1"><dc:Bounds x="1258" y="695" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_planWork_0_di" bpmnElement="Read_planWork_0"><dc:Bounds x="1750" y="805" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_planWork_0_di" bpmnElement="Write_planWork_0"><dc:Bounds x="1750" y="1025" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_doWork_0_di" bpmnElement="Read_doWork_0"><dc:Bounds x="2070" y="1135" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_doWork_0_di" bpmnElement="Write_doWork_0"><dc:Bounds x="2022" y="1355" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_doWork_1_di" bpmnElement="Write_doWork_1"><dc:Bounds x="2118" y="1355" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_approveReport_0_di" bpmnElement="Read_approveReport_0"><dc:Bounds x="2270" y="805" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_approveReport_0_di" bpmnElement="Write_approveReport_0"><dc:Bounds x="2270" y="1025" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_close_0_di" bpmnElement="Write_close_0"><dc:Bounds x="2542" y="1025" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_close_1_di" bpmnElement="Write_close_1"><dc:Bounds x="2638" y="1025" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_invoice_0_di" bpmnElement="Read_invoice_0"><dc:Bounds x="2392" y="1865" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_invoice_1_di" bpmnElement="Read_invoice_1"><dc:Bounds x="2488" y="1865" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_invoice_2_di" bpmnElement="Read_invoice_2"><dc:Bounds x="2582" y="1865" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_invoice_3_di" bpmnElement="Read_invoice_3"><dc:Bounds x="2678" y="1865" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_invoice_4_di" bpmnElement="Read_invoice_4"><dc:Bounds x="2772" y="1865" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_invoice_0_di" bpmnElement="Write_invoice_0"><dc:Bounds x="2582" y="2085" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_matchPayment_0_di" bpmnElement="Read_matchPayment_0"><dc:Bounds x="3185" y="1865" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_matchPayment_0_di" bpmnElement="Write_matchPayment_0"><dc:Bounds x="3138" y="2085" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Write_matchPayment_1_di" bpmnElement="Write_matchPayment_1"><dc:Bounds x="3232" y="2085" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_remind_0_di" bpmnElement="Read_remind_0"><dc:Bounds x="3138" y="1535" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Read_remind_1_di" bpmnElement="Read_remind_1"><dc:Bounds x="3232" y="1535" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_01_di" bpmnElement="Flow_01"><di:waypoint x="308" y="610" /><di:waypoint x="405" y="610" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_02_di" bpmnElement="Flow_02"><di:waypoint x="515" y="610" /><di:waypoint x="672" y="610" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_03_di" bpmnElement="Flow_03"><di:waypoint x="782" y="610" /><di:waypoint x="920" y="610" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_04_di" bpmnElement="Flow_04"><di:waypoint x="970" y="610" /><di:waypoint x="1047" y="610" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_05_di" bpmnElement="Flow_05"><di:waypoint x="945" y="585" /><di:waypoint x="945" y="280" /><di:waypoint x="1217" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_06_di" bpmnElement="Flow_06"><di:waypoint x="1253" y="280" /><di:waypoint x="1400" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_07_di" bpmnElement="Flow_07"><di:waypoint x="1400" y="308" /><di:waypoint x="1380" y="308" /><di:waypoint x="1380" y="440" /><di:waypoint x="890" y="440" /><di:waypoint x="890" y="610" /><di:waypoint x="920" y="610" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_08_di" bpmnElement="Flow_08"><di:waypoint x="1083" y="610" /><di:waypoint x="1180" y="610" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_09_di" bpmnElement="Flow_09"><di:waypoint x="1290" y="610" /><di:waypoint x="1430" y="610" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_10_di" bpmnElement="Flow_10"><di:waypoint x="1480" y="610" /><di:waypoint x="1607" y="610" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_11_di" bpmnElement="Flow_11"><di:waypoint x="1455" y="635" /><di:waypoint x="1455" y="940" /><di:waypoint x="1607" y="940" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_12_di" bpmnElement="Flow_12"><di:waypoint x="1643" y="940" /><di:waypoint x="1720" y="940" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_13_di" bpmnElement="Flow_13"><di:waypoint x="1830" y="940" /><di:waypoint x="1868" y="940" /><di:waypoint x="1868" y="1270" /><di:waypoint x="1907" y="1270" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_14_di" bpmnElement="Flow_14"><di:waypoint x="1943" y="1270" /><di:waypoint x="2040" y="1270" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_15_di" bpmnElement="Flow_15"><di:waypoint x="2150" y="1270" /><di:waypoint x="2195" y="1270" /><di:waypoint x="2195" y="940" /><di:waypoint x="2240" y="940" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_16_di" bpmnElement="Flow_16"><di:waypoint x="2350" y="940" /><di:waypoint x="2427" y="940" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_17_di" bpmnElement="Flow_17"><di:waypoint x="2463" y="940" /><di:waypoint x="2560" y="940" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_18_di" bpmnElement="Flow_18"><di:waypoint x="2670" y="940" /><di:waypoint x="2767" y="940" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fin_Flow_01_di" bpmnElement="Fin_Flow_01"><di:waypoint x="2313" y="2000" /><di:waypoint x="2552" y="2000" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fin_Flow_02_di" bpmnElement="Fin_Flow_02"><di:waypoint x="2662" y="2000" /><di:waypoint x="2895" y="2000" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fin_Flow_03_di" bpmnElement="Fin_Flow_03"><di:waypoint x="2945" y="2000" /><di:waypoint x="3022" y="2000" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fin_Flow_04_di" bpmnElement="Fin_Flow_04"><di:waypoint x="2920" y="1975" /><di:waypoint x="2920" y="1670" /><di:waypoint x="3022" y="1670" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fin_Flow_05_di" bpmnElement="Fin_Flow_05"><di:waypoint x="3058" y="1670" /><di:waypoint x="3155" y="1670" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fin_Flow_06_di" bpmnElement="Fin_Flow_06"><di:waypoint x="3155" y="1698" /><di:waypoint x="3135" y="1698" /><di:waypoint x="3135" y="1830" /><di:waypoint x="2865" y="1830" /><di:waypoint x="2865" y="2000" /><di:waypoint x="2895" y="2000" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fin_Flow_07_di" bpmnElement="Fin_Flow_07"><di:waypoint x="3058" y="2000" /><di:waypoint x="3155" y="2000" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Fin_Flow_08_di" bpmnElement="Fin_Flow_08"><di:waypoint x="3265" y="2000" /><di:waypoint x="3362" y="2000" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_registerRequest_0_di" bpmnElement="DIA_Read_registerRequest_0"><di:waypoint x="460" y="525" /><di:waypoint x="460" y="570" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_registerRequest_0_di" bpmnElement="DOA_Write_registerRequest_0"><di:waypoint x="460" y="650" /><di:waypoint x="412" y="695" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_registerRequest_1_di" bpmnElement="DOA_Write_registerRequest_1"><di:waypoint x="460" y="650" /><di:waypoint x="508" y="695" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_prepareQuote_0_di" bpmnElement="DIA_Read_prepareQuote_0"><di:waypoint x="632" y="525" /><di:waypoint x="728" y="570" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_prepareQuote_1_di" bpmnElement="DIA_Read_prepareQuote_1"><di:waypoint x="728" y="525" /><di:waypoint x="728" y="570" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_prepareQuote_2_di" bpmnElement="DIA_Read_prepareQuote_2"><di:waypoint x="822" y="525" /><di:waypoint x="728" y="570" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_prepareQuote_0_di" bpmnElement="DOA_Write_prepareQuote_0"><di:waypoint x="728" y="650" /><di:waypoint x="680" y="695" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_prepareQuote_1_di" bpmnElement="DOA_Write_prepareQuote_1"><di:waypoint x="728" y="650" /><di:waypoint x="775" y="695" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_recheckQuote_0_di" bpmnElement="DIA_Read_recheckQuote_0"><di:waypoint x="1408" y="195" /><di:waypoint x="1455" y="240" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_recheckQuote_1_di" bpmnElement="DIA_Read_recheckQuote_1"><di:waypoint x="1502" y="195" /><di:waypoint x="1455" y="240" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_recheckQuote_0_di" bpmnElement="DOA_Write_recheckQuote_0"><di:waypoint x="1455" y="320" /><di:waypoint x="1455" y="365" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_recordReply_0_di" bpmnElement="DOA_Write_recordReply_0"><di:waypoint x="1235" y="650" /><di:waypoint x="1188" y="695" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_recordReply_1_di" bpmnElement="DOA_Write_recordReply_1"><di:waypoint x="1235" y="650" /><di:waypoint x="1282" y="695" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_planWork_0_di" bpmnElement="DIA_Read_planWork_0"><di:waypoint x="1775" y="855" /><di:waypoint x="1775" y="900" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_planWork_0_di" bpmnElement="DOA_Write_planWork_0"><di:waypoint x="1775" y="980" /><di:waypoint x="1775" y="1025" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_doWork_0_di" bpmnElement="DIA_Read_doWork_0"><di:waypoint x="2095" y="1185" /><di:waypoint x="2095" y="1230" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_doWork_0_di" bpmnElement="DOA_Write_doWork_0"><di:waypoint x="2095" y="1310" /><di:waypoint x="2048" y="1355" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_doWork_1_di" bpmnElement="DOA_Write_doWork_1"><di:waypoint x="2095" y="1310" /><di:waypoint x="2142" y="1355" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_approveReport_0_di" bpmnElement="DIA_Read_approveReport_0"><di:waypoint x="2295" y="855" /><di:waypoint x="2295" y="900" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_approveReport_0_di" bpmnElement="DOA_Write_approveReport_0"><di:waypoint x="2295" y="980" /><di:waypoint x="2295" y="1025" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_close_0_di" bpmnElement="DOA_Write_close_0"><di:waypoint x="2615" y="980" /><di:waypoint x="2568" y="1025" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_close_1_di" bpmnElement="DOA_Write_close_1"><di:waypoint x="2615" y="980" /><di:waypoint x="2662" y="1025" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_invoice_0_di" bpmnElement="DIA_Read_invoice_0"><di:waypoint x="2418" y="1915" /><di:waypoint x="2608" y="1960" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_invoice_1_di" bpmnElement="DIA_Read_invoice_1"><di:waypoint x="2512" y="1915" /><di:waypoint x="2608" y="1960" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_invoice_2_di" bpmnElement="DIA_Read_invoice_2"><di:waypoint x="2608" y="1915" /><di:waypoint x="2608" y="1960" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_invoice_3_di" bpmnElement="DIA_Read_invoice_3"><di:waypoint x="2702" y="1915" /><di:waypoint x="2608" y="1960" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_invoice_4_di" bpmnElement="DIA_Read_invoice_4"><di:waypoint x="2798" y="1915" /><di:waypoint x="2608" y="1960" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_invoice_0_di" bpmnElement="DOA_Write_invoice_0"><di:waypoint x="2608" y="2040" /><di:waypoint x="2608" y="2085" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_matchPayment_0_di" bpmnElement="DIA_Read_matchPayment_0"><di:waypoint x="3210" y="1915" /><di:waypoint x="3210" y="1960" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_matchPayment_0_di" bpmnElement="DOA_Write_matchPayment_0"><di:waypoint x="3210" y="2040" /><di:waypoint x="3162" y="2085" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DOA_Write_matchPayment_1_di" bpmnElement="DOA_Write_matchPayment_1"><di:waypoint x="3210" y="2040" /><di:waypoint x="3258" y="2085" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_remind_0_di" bpmnElement="DIA_Read_remind_0"><di:waypoint x="3162" y="1585" /><di:waypoint x="3210" y="1630" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DIA_Read_remind_1_di" bpmnElement="DIA_Read_remind_1"><di:waypoint x="3258" y="1585" /><di:waypoint x="3210" y="1630" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_01_di" bpmnElement="MessageFlow_01"><di:waypoint x="280" y="60" /><di:waypoint x="280" y="592" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_02_di" bpmnElement="MessageFlow_02"><di:waypoint x="782" y="580" /><di:waypoint x="862" y="580" /><di:waypoint x="862" y="60" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_03_di" bpmnElement="MessageFlow_03"><di:waypoint x="1055" y="60" /><di:waypoint x="1055" y="592" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_04_di" bpmnElement="MessageFlow_04"><di:waypoint x="1510" y="250" /><di:waypoint x="1542" y="250" /><di:waypoint x="1542" y="60" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_05_di" bpmnElement="MessageFlow_05"><di:waypoint x="2662" y="1970" /><di:waypoint x="2838" y="1970" /><di:waypoint x="2838" y="60" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_06_di" bpmnElement="MessageFlow_06"><di:waypoint x="3030" y="2250" /><di:waypoint x="3030" y="2018" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_07_di" bpmnElement="MessageFlow_07"><di:waypoint x="3265" y="1640" /><di:waypoint x="3298" y="1640" /><di:waypoint x="3298" y="60" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_handoff_1_di" bpmnElement="MessageFlow_handoff_1"><di:waypoint x="2295" y="980" /><di:waypoint x="2295" y="1982" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_handoff_2_di" bpmnElement="MessageFlow_handoff_2"><di:waypoint x="3265" y="1975" /><di:waypoint x="3320" y="1975" /><di:waypoint x="3320" y="1485" /><di:waypoint x="2445" y="1485" /><di:waypoint x="2445" y="958" /></bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>
 </bpmn:definitions>
