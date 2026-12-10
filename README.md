@@ -383,7 +383,8 @@ changed; a difference is reported, and its level says who has to act:
 | a task that is no step, a step with no task (joined by id: task id = step id) | error | either; a person decides which is right |
 | a task in the lane of another role than its step's | error | either |
 | a message that is neither `<object>.<event>` nor an external's message, a signal that is no `<object>.<event>`, or an unknown event | error | either |
-| an awaited event or message with no catching event or receive task, or a catching event nothing awaits | error | either |
+| an awaited event or message with no catching event or receive task, or a catching event that neither a step nor the process's trigger awaits | error | either |
+| an end or throw event raising an object's event that no step of the process emits through a command (rule 3: only the object announces its events) | warning | either |
 | a broadcast (`correlate: none`) caught as a message, or a case event caught as a signal | error | either: one case or every case reacts |
 | a data store that is no object; a lane that is no role; a process not in the model | error | either |
 | stores read or written, `[state]`, `pad:use`, `pad:consistency`, `zeebe:ioMapping` not as the model says | warning | the diagram: the model holds the contracts |

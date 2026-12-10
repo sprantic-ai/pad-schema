@@ -999,14 +999,31 @@ def check_bpmn(m, path):
                     W(f"{sw}: output {tgt} ← {src} is not in the model's mappings")
 
         # awaits ↔ catching nodes; correlation
-        catches = []   # (node, meaning, correlation key, "message" | "signal")
+        catches = []   # (node, meaning, correlation key, "message" | "signal") — catching nodes only
+        throws = []    # (node, meaning): end and intermediate throw events
         for el in nodes.values():
+            if _local(el) in ("endEvent", "intermediateThrowEvent"):
+                for d in el.findall("bpmn:messageEventDefinition", ns):
+                    throws.append((el, messages.get(d.get("messageRef"), (None, None))[0]))
+                for d in el.findall("bpmn:signalEventDefinition", ns):
+                    throws.append((el, signals.get(d.get("signalRef"))))
+                continue
             for d in el.findall("bpmn:messageEventDefinition", ns):
                 catches.append((el, *messages.get(d.get("messageRef"), (None, None)), "message"))
             if _local(el) == "receiveTask" and el.get("messageRef"):
                 catches.append((el, *messages.get(el.get("messageRef"), (None, None)), "message"))
             for d in el.findall("bpmn:signalEventDefinition", ns):
                 catches.append((el, signals.get(d.get("signalRef")), None, "signal"))
+        t = p.get("trigger") or {}
+        trigger_mean = ("event", t.get("object"), t["event"]) if "event" in t else \
+                       ("message", t.get("from"), t["message"]) if "message" in t else None
+        # a throw event makes an object's event visible; the event itself comes from a command (rule 3)
+        emitted = {("event", u["object"], ev) for s in STEPS.values() for u in s.get("uses") or [] if "command" in u
+                   for ev in ((operation(O.get(u["object"]), "command", u["command"]) or {}).get("emits") or [])}
+        for el, mean in throws:
+            if mean and mean[0] == "event" and mean not in emitted:
+                W(f"{w}: '{el.get('name') or el.get('id')}' throws {'.'.join(mean[1:])}, but no step of the process uses a "
+                  f"command that emits it — only the object announces its events")
         caught = {}
         for _, mean, _, how in catches:
             if mean:
@@ -1029,7 +1046,7 @@ def check_bpmn(m, path):
                     E(f"{w} › {sid}: awaits {name} " + ("as a broadcast (correlate: none), but it is caught as a message, which wakes one case only"
                                                          if want == "signal" else "for its case, but it is caught as a signal, which wakes every case"))
         for el, mean, key, how in catches:
-            if mean and mean not in wanted and not (mean[0] == "message" and (p.get("trigger") or {}).get("message") == mean[2]):
+            if mean and mean not in wanted and mean != trigger_mean:
                 E(f"{w}: '{el.get('name') or el.get('id')}' catches {'.'.join(mean[1:])}, which no step awaits")
             if how == "message" and _local(el) != "startEvent" and mean and case_key:
                 want_key = f"={camel(case_key)}"
